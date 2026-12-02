@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --font-sans: var(--font-app);
+}
+
+body {
+  margin: 0;
+  background: #f3f7f4;
+  color: #14261c;
+  font-family: var(--font-app), "Source Sans 3", sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+@keyframes dennik-pop {
+  0% {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.dennik-pop {
+  animation: dennik-pop 0.4s ease-out;
+}

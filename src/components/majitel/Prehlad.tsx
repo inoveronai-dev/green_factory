@@ -1,0 +1,152 @@
+"use client";
+
+import { AlertTriangle, MapPin } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CisloKarta } from "@/components/majitel/casti";
+import { useDemo, useVypocty } from "@/context/DemoProvider";
+import { zakazka, zakazky, zamestnanec, zamestnanci } from "@/data/demo";
+import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
+import { cerpaneDni, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
+
+export function Prehlad() {
+  const { firma, zapisy, teren, volno, vyuctovane } = useDemo();
+  const { vysledky, vyplaty, julovyZisk } = useVypocty();
+  const schvaleneHodiny = juloveHodiny(zapisy, true);
+  const vsetkyHodiny = juloveHodiny(zapisy, false);
+  const cakaHodiny = Math.max(0, vsetkyHodiny - schvaleneHodiny);
+  const naKontrolu = zapisy.filter((zapis) => zapis.stav === "na_kontrolu").length;
+  const naFakturu = zakazky.filter(
+    (polozka) => polozka.pripraveneNaVyuctovanie && !vyuctovane.includes(polozka.id),
+  ).length;
+  const mzdy = vyplaty.reduce((suma, vyplata) => suma + vyplata.hrubaMzda, 0);
+  const horvath = vysledky.find((vysledok) => vysledok.zakazkaId === "horvath");
+  const kovac = zakazky.find((polozka) => polozka.id === "kovac");
+  const lucia = volno.find((zaznam) => zaznam.zamestnanecId === "lucia");
+  const tomasPiatok = zapisy.some((zapis) => zapis.datum === "2026-07-10" && zapis.ludia.includes("tomas"));
+  const graf = hodinyPoTyzdnoch(zapisy.filter((zapis) => jeVJuli(zapis.datum)));
+  const maxHodiny = Math.max(1, ...vyplaty.map((vyplata) => vyplata.hodiny));
+  const zoradeni = vyplaty
+    .slice()
+    .sort((a, b) => b.hodiny - a.hodiny)
+    .map((vyplata) => ({
+      ...vyplata,
+      meno: zamestnanec(vyplata.zamestnanecId)?.meno ?? vyplata.zamestnanecId,
+    }));
+
+  const upozornenia = [
+    horvath && horvath.percentoPlanu > 1
+      ? `Realizácia Horváthovci – ${Math.round(horvath.percentoPlanu * 100)} % plánovaných hodín`
+      : null,
+    kovac?.planovaneDni
+      ? `Terénne úpravy Kováčovci: ${kovac.planovaneDni} dni naplánované, ${cislo(cerpaneDni("kovac", zapisy), 1).replace(",0", "")} vyčerpané`
+      : null,
+    !tomasPiatok ? "Tomáš nezapísal piatok" : null,
+    lucia ? `Lucia má voľno ${datumKratky(lucia.od)} – ${datumKratky(lucia.do)}` : null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight text-emerald-950">Dobrý deň, {firma.majitel}.</h1>
+        <p className="mt-1 text-lg text-stone-600">Takto vyzerá {firma.nazov} v júli.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <CisloKarta
+          nazov="Odpracované hodiny v júli"
+          hodnota={hodinyTabulka(schvaleneHodiny)}
+          popis={cakaHodiny > 0 ? `${hodinyTabulka(cakaHodiny)} ešte čaká na schválenie` : "Všetko schválené"}
+          info="Súčet schválených hodín v júli. Čas sa počíta ako koniec − začiatok − prestávky."
+        />
+        <CisloKarta
+          nazov="Na kontrolu"
+          hodnota={String(naKontrolu)}
+          popis={textCakajucichDni(naKontrolu).replace(/^\d+\s/, "")}
+          ton={naKontrolu ? "warn" : "ok"}
+          href="/majitel/kontrola"
+        />
+        <CisloKarta
+          nazov="Zisk za júl"
+          hodnota={eur(julovyZisk.zisk)}
+          popis={`tržby ${eur(julovyZisk.trzba)} − náklady ${eur(julovyZisk.naklad)}`}
+          ton={julovyZisk.zisk >= 0 ? "ok" : "bad"}
+          info="Zisk = tržby za prácu a fakturovaný materiál v júli − mzdové náklady s odvodmi − materiál v nákupnej cene − stroje za júl."
+        />
+        <CisloKarta nazov="Pripravené na vyúčtovanie" hodnota={String(naFakturu)} popis="zákazky s podkladmi" ton="ok" href="/majitel/vyuctovanie" />
+        <CisloKarta nazov="Mzdy za júl" hodnota={eur(mzdy)} popis="hrubé mzdy zo schválených hodín" info="Hrubá mzda = schválené hodiny × hodinová mzda. Odvody sú v náklade zákazky, nie v tejto karte." />
+      </div>
+
+      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+        <h2 className="text-lg font-semibold">Kto koľko pracoval v júli</h2>
+        <ul className="mt-4 space-y-3">
+          {zoradeni.map((riadok) => (
+            <li key={riadok.zamestnanecId}>
+              <div className="mb-1 flex items-end justify-between gap-3 text-sm">
+                <span className="font-semibold">{riadok.meno}</span>
+                <span className="tabular-nums text-stone-600">
+                  {hodinyTabulka(riadok.hodiny)} · {riadok.dni} {riadok.dni === 1 ? "deň" : riadok.dni < 5 ? "dni" : "dní"}
+                </span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-stone-100">
+                <div
+                  className="h-full rounded-full bg-emerald-500"
+                  style={{ width: `${Math.max(4, (riadok.hodiny / maxHodiny) * 100)}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-stone-500">
+          Čísla sú zo schválených hodín, rovnako ako vo Výplatách. V tíme je {zamestnanci.length} ľudí.
+        </p>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+          <h2 className="text-lg font-semibold">Dnes v teréne</h2>
+          <ul className="mt-3 divide-y divide-stone-100">
+            {teren.map((zaznam) => (
+              <li key={zaznam.id} className="flex items-start justify-between gap-3 py-3">
+                <div>
+                  <p className="font-semibold">{zaznam.ludia.map((id) => zamestnanec(id)?.meno).join(" a ")}</p>
+                  <p className="flex items-center gap-1 text-sm text-stone-500">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {zakazka(zaznam.zakazkaId)?.nazov}
+                  </p>
+                </div>
+                <span className="text-sm font-semibold text-emerald-800">
+                  {zaznam.plan || !zaznam.od ? "v pláne" : `od ${cas(zaznam.od)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+          <h2 className="text-lg font-semibold">Upozornenia</h2>
+          <ul className="mt-3 space-y-2">
+            {upozornenia.map((text) => (
+              <li key={text} className="flex gap-2 rounded-xl bg-orange-50 px-3 py-2 text-sm text-orange-950">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+        <h2 className="text-lg font-semibold">Hodiny po týždňoch</h2>
+        <div className="mt-4 h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={graf}>
+              <CartesianGrid stroke="#e7eeea" vertical={false} />
+              <XAxis dataKey="nazov" tick={{ fill: "#57534e", fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: "#57534e", fontSize: 12 }} axisLine={false} tickLine={false} />
+              <Tooltip formatter={(value) => [`${value} h`, "Hodiny"]} />
+              <Bar dataKey="hodiny" fill="#059669" radius={[8, 8, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+    </div>
+  );
+}
