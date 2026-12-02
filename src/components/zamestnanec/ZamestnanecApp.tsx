@@ -2,12 +2,16 @@
 
 import {
   BrickWall,
+  CalendarDays,
   CalendarOff,
+  Camera,
   Check,
   ChevronLeft,
+  ChevronRight,
   CloudRain,
   Coffee,
   Flower2,
+  ImagePlus,
   LayoutGrid,
   Leaf,
   MapPin,
@@ -15,10 +19,13 @@ import {
   MoreHorizontal,
   Package,
   Plus,
+  Receipt,
+  Ruler,
   Scissors,
   Search,
   Sparkles,
   Tractor,
+  Trash2,
   Trees,
   Truck,
   Users,
@@ -27,6 +34,8 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { DokladFormular } from "@/components/DokladFormular";
+import { NahladFotky } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import {
   prazdneRozpracovane,
@@ -34,19 +43,10 @@ import {
   type KrokZamestnanca,
   type Rozpracovane,
 } from "@/context/DemoProvider";
-import {
-  cinnosti,
-  material,
-  menoLudi,
-  planDnes,
-  skupinyMaterialu,
-  zakazka,
-  zakazky,
-  zamestnanci,
-  zobrazAdresu,
-} from "@/data/demo";
+import { cinnosti, dniMesiaca, indexPondelok, jednotkyOdpadu, kategorijeMaterialu, menoLudi, nazovMesiaca, noveId, planDnes, ulozFotku, zakazka, zmensiFotku, zobrazAdresu } from "@/lib/data";
+import { chybaZapisuZamestnanca, zapisDoHistorie } from "@/lib/data/pravidla";
 import { cas, datum, denVTyzdniVelky, minutyAkoText } from "@/lib/format";
-import type { BlokPrace, CinnostDef } from "@/lib/types";
+import type { BlokPrace, CinnostDef, FotkaZaznam } from "@/lib/types";
 import { casZMinut, DEMO_TERAZ, DNES, hodinyZMinut, minutyCasu, trvanieMinuty } from "@/lib/vypocty";
 import { cn } from "@/lib/utils";
 
@@ -79,20 +79,30 @@ function sucetRozdelenia(stav: Rozpracovane) {
 }
 
 function blokZoStavu(stav: Rozpracovane): BlokPrace {
+  const cinnostiZapis = stav.bezRozpisu
+    ? []
+    : stav.cinnosti
+        .filter((id) => (stav.rozdelenie[id] ?? 0) > 0)
+        .map((id) => ({
+          cinnostId: id,
+          minuty: stav.rozdelenie[id] ?? 0,
+          ...(cinnosti.find((polozka) => polozka.id === id)?.mnozstvo && (stav.mnozstva[id] ?? 0) > 0
+            ? { mnozstvo: stav.mnozstva[id] }
+            : {}),
+          ...(id === "ine" && stav.vlastnyText ? { vlastnyNazov: stav.vlastnyText } : {}),
+        }));
+  const bezRozpisu = stav.bezRozpisu || cinnostiZapis.length === 0;
   return {
     zakazkaId: stav.zakazkaId ?? planDnes.zakazkaId,
-    cinnosti: stav.cinnosti
-      .filter((id) => (stav.rozdelenie[id] ?? 0) > 0)
-      .map((id) => ({
-        cinnostId: id,
-        minuty: stav.rozdelenie[id] ?? 0,
-        ...(cinnosti.find((polozka) => polozka.id === id)?.mnozstvo
-          ? { mnozstvo: stav.mnozstva[id] ?? 0 }
-          : {}),
-        ...(id === "ine" && stav.vlastnyText ? { vlastnyNazov: stav.vlastnyText } : {}),
-      })),
+    castId: stav.castId ?? "hlavna",
+    cinnosti: cinnostiZapis,
     material: stav.material.filter((polozka) => polozka.mnozstvo > 0),
-    stroje: stav.pouzitStroj ? [{ strojId: "avant", mhOd: stav.mhOd, mhDo: stav.mhDo }] : [],
+    stroje: stav.pouzitStroj ? [{ strojId: stav.strojId || "avant", mhOd: stav.mhOd, mhDo: stav.mhDo }] : [],
+    odpad: stav.odpad.filter((polozka) => polozka.mnozstvo > 0),
+    fotky: stav.fotky,
+    specificke: stav.specificke.filter((polozka) => polozka.mnozstvo > 0),
+    bezRozpisu,
+    pracaMin: bezRozpisu ? cielMinut(stav) : undefined,
     cestaMin: stav.cestaMin,
     dovozMin: stav.dovozMin,
     nakladanieMin: stav.nakladanieMin,
@@ -110,10 +120,21 @@ function potrebneMnozstva(stav: Rozpracovane) {
 export function ZamestnanecApp() {
   const demo = useDemo();
   const stav = demo.rozpracovane;
+  const zakazky = demo.zakazky;
+  const zamestnanci = demo.zamestnanci;
+  const material = demo.material.filter((polozka) => !polozka.archivovana);
   const nastav = demo.nastavRozpracovane;
   const [hladanie, setHladanie] = useState("");
+  const [hladanieMaterialu, setHladanieMaterialu] = useState("");
   const [volnoOd, setVolnoOd] = useState("2026-07-20");
   const [volnoDo, setVolnoDo] = useState("2026-07-20");
+  const [typVolna, setTypVolna] = useState<"den" | "viac_dni" | "cast_dna">("den");
+  const [casVolnaOd, setCasVolnaOd] = useState("12:00");
+  const [casVolnaDo, setCasVolnaDo] = useState("16:00");
+  const [dovodVolna, setDovodVolna] = useState("");
+  const [mesiacKal, setMesiacKal] = useState({ rok: 2026, mesiac: 7 });
+  const [popisFotky, setPopisFotky] = useState("");
+  const [navratDokladu, setNavratDokladu] = useState<KrokZamestnanca>("domov");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -133,12 +154,17 @@ export function ZamestnanecApp() {
       <AppLista />
       {stav.krok === "domov" && <Domov />}
       {stav.krok === "kde" && <Kde />}
+      {stav.krok === "cast" && <VyberCasti />}
       {stav.krok === "kto" && <Kto />}
       {stav.krok === "odkedy" && <Odkedy />}
       {stav.krok === "praca" && <Praca />}
       {stav.krok === "cinnosti" && <VyberCinnosti />}
       {stav.krok === "material" && <VyberMaterial />}
       {stav.krok === "stroj" && <VyberStroj />}
+      {stav.krok === "odpad" && <VyberOdpad />}
+      {stav.krok === "fotka" && <PridatFotku />}
+      {stav.krok === "doklad" && <PridatDoklad />}
+      {stav.krok === "specificke" && <VyberSpecificke />}
       {stav.krok === "odchodCas" && <OdchodCas />}
       {stav.krok === "odchod" && <Odchod />}
       {stav.krok === "mnozstva" && <Mnozstva />}
@@ -147,6 +173,8 @@ export function ZamestnanecApp() {
       {stav.krok === "koniecCas" && <KoniecCas />}
       {stav.krok === "odoslane" && <Odoslane onDomov={spatDomov} />}
       {stav.krok === "mesiac" && <MojMesiac />}
+      {stav.krok === "kalendar" && <MojKalendar />}
+      {stav.krok === "den" && <DenKalendara />}
       {stav.krok === "doplnit" && <DoplnitDen />}
       {stav.krok === "volno" && <NahlasitVolno />}
     </div>
@@ -222,11 +250,59 @@ export function ZamestnanecApp() {
           {odoslany ? "Začať ďalšiu zákazku" : "Začať prácu"}
         </Button>
         <div className="mt-3 grid gap-2">
-          <Button variant="outline" size="lg" className="w-full" onClick={() => krok("doplnit")}>Doplniť iný deň</Button>
+          <Button variant="outline" size="lg" className="w-full" onClick={() => krok("kalendar")}>Môj kalendár</Button>
           <Button variant="outline" size="lg" className="w-full" onClick={() => krok("mesiac")}>Môj mesiac</Button>
+          <Button variant="outline" size="lg" className="w-full" onClick={() => { setNavratDokladu("domov"); krok("doklad"); }}>Pridať doklad</Button>
           <Button variant="outline" size="lg" className="w-full" onClick={() => krok("volno")}>Nahlásiť voľno</Button>
         </div>
+        <Naposledy />
       </div>
+    );
+  }
+
+  function Naposledy() {
+    const videne = new Set<string>();
+    const posledne = demo.zapisy
+      .filter((zapis) => zapis.ludia.includes("marek"))
+      .slice()
+      .sort((a, b) => b.datum.localeCompare(a.datum) || b.od.localeCompare(a.od))
+      .flatMap((zapis) => zapis.bloky.map((blok) => ({ zapis, blok })))
+      .filter(({ blok }) => {
+        if (videne.has(blok.zakazkaId)) return false;
+        videne.add(blok.zakazkaId);
+        return true;
+      })
+      .slice(0, 3);
+    if (!posledne.length) return null;
+    return (
+      <section className="mt-6">
+        <h2 className="text-lg font-semibold">Naposledy</h2>
+        <div className="mt-2 grid gap-2">
+          {posledne.map(({ zapis, blok }) => (
+            <div key={blok.zakazkaId} className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-3 ring-1 ring-stone-200">
+              <div>
+                <p className="font-semibold leading-tight">{zakazka(blok.zakazkaId)?.nazovKratky}</p>
+                <p className="text-sm text-stone-500">{datum(zapis.datum)}</p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() =>
+                  nastav({
+                    ...prazdneRozpracovane(),
+                    krok: "odkedy",
+                    datum: DNES,
+                    zakazkaId: blok.zakazkaId,
+                    castId: blok.castId ?? "hlavna",
+                    ludia: zapis.ludia.filter((id) => id !== "marek"),
+                  })
+                }
+              >
+                Pokračovať
+              </Button>
+            </div>
+          ))}
+        </div>
+      </section>
     );
   }
 
@@ -260,7 +336,14 @@ export function ZamestnanecApp() {
               <button
                 key={polozka.id}
                 type="button"
-                onClick={() => nastav((aktual) => ({ ...aktual, zakazkaId: polozka.id, krok: "kto" }))}
+                onClick={() =>
+                  nastav((aktual) => ({
+                    ...aktual,
+                    zakazkaId: polozka.id,
+                    castId: polozka.casti[0]?.id ?? "hlavna",
+                    krok: polozka.casti.length > 1 ? "cast" : "kto",
+                  }))
+                }
                 className={cn(
                   "min-h-20 rounded-2xl bg-white p-4 text-left ring-1",
                   plan || vybrata ? "ring-2 ring-emerald-600" : "ring-stone-200",
@@ -272,6 +355,33 @@ export function ZamestnanecApp() {
               </button>
             );
           })}
+        </div>
+      </div>
+    );
+  }
+
+  function VyberCasti() {
+    const polozka = zakazka(stav.zakazkaId ?? "");
+    const casti = polozka?.casti ?? [];
+    return (
+      <div className="px-4 py-5">
+        <Spat na="kde" />
+        <h1 className="text-3xl font-semibold">Ktorá časť?</h1>
+        <p className="mt-2 text-base text-stone-600">{polozka?.nazovKratky}</p>
+        <div className="mt-4 grid gap-3">
+          {casti.map((cast) => (
+            <button
+              key={cast.id}
+              type="button"
+              onClick={() => nastav((aktual) => ({ ...aktual, castId: cast.id, krok: "kto" }))}
+              className={cn(
+                "min-h-16 rounded-2xl bg-white px-4 text-left text-lg font-semibold ring-1",
+                stav.castId === cast.id ? "ring-2 ring-emerald-600" : "ring-stone-200",
+              )}
+            >
+              {cast.nazov}
+            </button>
+          ))}
         </div>
       </div>
     );
@@ -399,6 +509,10 @@ export function ZamestnanecApp() {
           <VelkaVolba ikona={Scissors} nazov="Čo robíte?" na={() => krok("cinnosti")} pocet={stav.cinnosti.length} />
           <VelkaVolba ikona={Package} nazov="Materiál" na={() => krok("material")} pocet={stav.material.filter((p) => p.mnozstvo > 0).length} />
           <VelkaVolba ikona={Tractor} nazov="Stroj" na={() => krok("stroj")} pocet={stav.pouzitStroj ? 1 : 0} />
+          <VelkaVolba ikona={Trash2} nazov="Odvoz odpadu" na={() => krok("odpad")} pocet={stav.odpad.filter((p) => p.mnozstvo > 0).length} />
+          <VelkaVolba ikona={Camera} nazov="Pridať fotku" na={() => krok("fotka")} pocet={stav.fotky.length} />
+          <VelkaVolba ikona={Receipt} nazov="Pridať doklad" na={() => { setNavratDokladu("praca"); krok("doklad"); }} pocet={0} />
+          <VelkaVolba ikona={Ruler} nazov="Špecifické práce" na={() => krok("specificke")} pocet={stav.specificke.filter((p) => p.mnozstvo > 0).length} />
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2">
           {rychle.map((polozka) => {
@@ -528,56 +642,38 @@ export function ZamestnanecApp() {
   }
 
   function VyberMaterial() {
+    const text = hladanieMaterialu.trim().toLowerCase();
+    const filtrovane = material.filter((polozka) => polozka.nazov.toLowerCase().includes(text));
     return (
       <div className="px-4 py-5">
         <Spat na="praca" />
         <h1 className="text-3xl font-semibold">Materiál</h1>
+        <label className="mt-4 flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-stone-200">
+          <Search className="h-5 w-5 text-stone-400" />
+          <input
+            value={hladanieMaterialu}
+            onChange={(event) => setHladanieMaterialu(event.target.value)}
+            placeholder="Hľadať v knižnici"
+            className="h-14 w-full bg-transparent text-[18px] outline-none"
+          />
+        </label>
         <div className="mt-4 space-y-5">
-          {skupinyMaterialu.map((skupina) => {
-            const polozky = material.filter((polozka) => polozka.skupina === skupina);
-            const podskupiny = [...new Set(polozky.map((polozka) => polozka.podskupina).filter(Boolean))];
+          {kategorijeMaterialu.map((kategoria) => {
+            const polozky = filtrovane.filter((polozka) => polozka.kategoria === kategoria.id);
+            if (!polozky.length) return null;
             return (
-              <section key={skupina}>
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{skupina}</h2>
-                {podskupiny.length > 1
-                  ? podskupiny.map((pod) => (
-                      <SkupinaMaterialu
-                        key={pod}
-                        nazov={pod ?? ""}
-                        polozky={polozky.filter((polozka) => polozka.podskupina === pod)}
-                      />
-                    ))
-                  : (
-                    <div className="mt-2 space-y-2">
-                      {polozky.map((polozka) => (
-                        <RiadokMaterialu key={polozka.id} id={polozka.id} nazov={polozka.nazov} jednotka={polozka.jednotka} />
-                      ))}
-                    </div>
-                  )}
+              <section key={kategoria.id}>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{kategoria.nazov}</h2>
+                <div className="mt-2 space-y-2">
+                  {polozky.map((polozka) => (
+                    <RiadokMaterialu key={polozka.id} id={polozka.id} nazov={polozka.nazov} jednotka={polozka.jednotka} />
+                  ))}
+                </div>
               </section>
             );
           })}
         </div>
         <Button size="xl" className="mt-5 w-full" onClick={() => krok("praca")}>Hotovo</Button>
-      </div>
-    );
-  }
-
-  function SkupinaMaterialu({
-    nazov,
-    polozky,
-  }: {
-    nazov: string;
-    polozky: { id: string; nazov: string; jednotka: string }[];
-  }) {
-    return (
-      <div className="mt-2">
-        <p className="text-base font-semibold text-emerald-800">{nazov}</p>
-        <div className="mt-2 space-y-2">
-          {polozky.map((polozka) => (
-            <RiadokMaterialu key={polozka.id} id={polozka.id} nazov={polozka.nazov} jednotka={polozka.jednotka} />
-          ))}
-        </div>
       </div>
     );
   }
@@ -688,9 +784,17 @@ export function ZamestnanecApp() {
           })}
         </div>
         {!stav.cinnosti.length ? (
-          <p className="mt-4 text-base text-stone-600">Najprv vyberte, čo ste robili.</p>
+          <p className="mt-4 text-base text-stone-600">Činnosti sú nepovinné. Hodiny sa uložia aj bez rozpisu.</p>
         ) : null}
-        <Button size="xl" className="mt-5 w-full" disabled={!sedi} onClick={() => pokracujZOdchodu()}>
+        <Button
+          size="xl"
+          variant="outline"
+          className="mt-5 w-full border-2 border-emerald-700 text-emerald-900"
+          onClick={() => nastav((aktual) => ({ ...aktual, bezRozpisu: true, cinnosti: [], krok: "po" }))}
+        >
+          Preskočiť
+        </Button>
+        <Button size="xl" className="mt-3 w-full" disabled={!sedi} onClick={() => pokracujZOdchodu()}>
           Potvrdiť
         </Button>
         {!sedi ? (
@@ -748,7 +852,15 @@ export function ZamestnanecApp() {
             );
           })}
         </div>
-        <Button size="xl" className="mt-5 w-full" onClick={() => krok("po")}>Potvrdiť</Button>
+        <Button
+          size="xl"
+          variant="outline"
+          className="mt-5 w-full border-2 border-emerald-700 text-emerald-900"
+          onClick={() => nastav((aktual) => ({ ...aktual, mnozstva: {}, krok: "po" }))}
+        >
+          Preskočiť
+        </Button>
+        <Button size="xl" className="mt-3 w-full" onClick={() => krok("po")}>Potvrdiť</Button>
       </div>
     );
   }
@@ -893,18 +1005,52 @@ export function ZamestnanecApp() {
     const bloky = stav.hotove.length ? stav.hotove : [blokZoStavu(stav)];
     const od = stav.prvyOd ?? stav.od;
     const prestavka = stav.prestavkyDna + stav.prestavkaMin;
-    demo.pridatZapis({
-      id: `z-demo-${stav.datum}-marek`,
+    const ludia = ["marek", ...stav.ludia.filter((id) => id !== "marek")];
+    const zaklad = {
+      id: stav.doplnaZapisId ?? `z-demo-${stav.datum}-marek-${Date.now().toString(36)}`,
       datum: stav.datum,
-      ludia: ["marek", ...stav.ludia.filter((id) => id !== "marek")],
+      ludia,
       zapisal: "marek",
-      stav: "na_kontrolu",
+      stav: "na_kontrolu" as const,
       od,
       do: stav.doCasu,
       prestavkaMin: prestavka,
       bloky,
-    });
-    demo.nastavTerenMarek("hotovo");
+    };
+    const povodny = stav.doplnaZapisId ? demo.zapisy.find((zapis) => zapis.id === stav.doplnaZapisId) : undefined;
+    const novy = zapisDoHistorie(
+      povodny
+        ? { ...povodny, ...zaklad, id: povodny.id, stav: povodny.stav, bloky: [...povodny.bloky, ...bloky], historia: povodny.historia }
+        : zaklad,
+      "Marek",
+      povodny ? "Doplnil zápis" : "Odoslal zápis",
+    );
+    const chyba = chybaZapisuZamestnanca(
+      novy,
+      demo.zapisy.filter((zapis) => zapis.id !== novy.id),
+      demo.nastavenia.maxDniSpat,
+      (id) => zakazka(id)?.nazovKratky ?? id,
+    );
+    if (chyba) {
+      demo.ukazToast(chyba);
+      return;
+    }
+    if (povodny?.stav === "schvalene") {
+      demo.ulozZiadost({
+        id: `ziadost-${Date.now().toString(36)}`,
+        zapisId: povodny.id,
+        zamestnanecId: "marek",
+        kedy: new Date().toISOString(),
+        povodny,
+        novy,
+        stav: "caka",
+      });
+      demo.ukazToast("Deň je schválený. Žiadosť o zmenu čaká na majiteľa.");
+    } else {
+      demo.pridatZapis(novy);
+      demo.ukazToast("Zápis je odoslaný");
+    }
+    if (stav.datum === DNES) demo.nastavTerenMarek("hotovo");
     nastav((aktual) => ({ ...aktual, krok: "odoslane" }));
   }
 
@@ -1009,42 +1155,291 @@ export function ZamestnanecApp() {
     );
   }
 
+  function VyberOdpad() {
+    const zoznam = demo.odpad.filter((polozka) => !polozka.archivovana);
+    function nastavMnozstvo(id: string, dalsie: number) {
+      nastav((aktual) => {
+        const bez = aktual.odpad.filter((polozka) => polozka.odpadId !== id);
+        const hodnota = Math.max(0, Math.round(dalsie * 10) / 10);
+        return { ...aktual, odpad: hodnota > 0 ? [...bez, { odpadId: id, mnozstvo: hodnota }] : bez };
+      });
+    }
+    return (
+      <div className="px-4 py-5">
+        <Spat na={stav.doplnaZapisId ? "den" : "praca"} />
+        <h1 className="text-3xl font-semibold">Odvoz odpadu</h1>
+        <div className="mt-4 space-y-2">
+          {zoznam.map((polozka) => {
+            const mnozstvo = stav.odpad.find((riadok) => riadok.odpadId === polozka.id)?.mnozstvo ?? 0;
+            const jednotka = jednotkyOdpadu.find((riadok) => riadok.id === polozka.jednotka)?.nazov ?? polozka.jednotka;
+            const krokMnozstva = polozka.jednotka === "t" ? 0.5 : 1;
+            return (
+              <div key={polozka.id} className="flex min-h-14 items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-stone-200">
+                <span className="flex-1 font-semibold leading-tight">{polozka.nazov}</span>
+                <button type="button" aria-label="Menej" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavMnozstvo(polozka.id, mnozstvo - krokMnozstva)}><Minus /></button>
+                <span className="w-20 text-center text-sm font-semibold">{mnozstvo ? `${mnozstvo.toLocaleString("sk-SK")} ${jednotka}` : jednotka}</span>
+                <button type="button" aria-label="Viac" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavMnozstvo(polozka.id, mnozstvo + krokMnozstva)}><Plus /></button>
+              </div>
+            );
+          })}
+        </div>
+        <Button size="xl" className="mt-5 w-full" onClick={() => krok(stav.doplnaZapisId ? "den" : "praca")}>Hotovo</Button>
+      </div>
+    );
+  }
+
+  async function pridajFotky(subory: FileList | null) {
+    if (!subory?.length) return;
+    const nove: FotkaZaznam[] = [];
+    for (const subor of subory) {
+      const id = noveId("foto");
+      const jpeg = await zmensiFotku(subor);
+      await ulozFotku(id, jpeg);
+      nove.push({ id, popis: popisFotky, vytvorena: new Date().toISOString() });
+    }
+    nastav((aktual) => ({ ...aktual, fotky: [...aktual.fotky, ...nove] }));
+    setPopisFotky("");
+  }
+
+  function PridatFotku() {
+    return (
+      <div className="px-4 py-5">
+        <Spat na={stav.doplnaZapisId ? "den" : "praca"} />
+        <h1 className="text-3xl font-semibold">Pridať fotku</h1>
+        <input
+          value={popisFotky}
+          onChange={(event) => setPopisFotky(event.target.value)}
+          placeholder="hotový záhon pri vchode"
+          className="mt-4 h-14 w-full rounded-2xl bg-white px-4 ring-1 ring-stone-200 outline-none"
+        />
+        <div className="mt-3 grid gap-2">
+          <label className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-emerald-600 font-semibold text-white">
+            <Camera className="h-5 w-5" /> Odfotiť
+            <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(event) => void pridajFotky(event.target.files)} />
+          </label>
+          <label className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-stone-200">
+            <ImagePlus className="h-5 w-5" /> Vybrať z galérie
+            <input type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void pridajFotky(event.target.files)} />
+          </label>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {stav.fotky.map((fotka) => (
+            <NahladFotky key={fotka.id} id={fotka.id} alt={fotka.popis || "Fotka zo zákazky"} className="aspect-square w-full rounded-xl object-cover" />
+          ))}
+        </div>
+        <Button size="xl" className="mt-5 w-full" onClick={() => krok(stav.doplnaZapisId ? "den" : "praca")}>Hotovo</Button>
+      </div>
+    );
+  }
+
+  function PridatDoklad() {
+    return (
+      <div className="px-4 py-5">
+        <DokladFormular
+          kto="marek"
+          predvolenaZakazkaId={stav.zakazkaId}
+          predvolenaCastId={stav.castId}
+          onZrusit={() => krok(navratDokladu)}
+          onHotovo={(doklad) => {
+            demo.ulozDoklad(doklad);
+            demo.ukazToast(doklad.stav === "caka_na_precitanie" ? "Doklad čaká na prečítanie" : "Doklad je uložený");
+            krok(navratDokladu);
+          }}
+        />
+      </div>
+    );
+  }
+
+  function VyberSpecificke() {
+    const zoznam = demo.specificke.filter((polozka) => !polozka.archivovana);
+    function nastavMnozstvo(id: string, dalsie: number) {
+      nastav((aktual) => {
+        const bez = aktual.specificke.filter((polozka) => polozka.pracaId !== id);
+        const hodnota = Math.max(0, dalsie);
+        return { ...aktual, specificke: hodnota > 0 ? [...bez, { pracaId: id, mnozstvo: hodnota }] : bez };
+      });
+    }
+    return (
+      <div className="px-4 py-5">
+        <Spat na="praca" />
+        <h1 className="text-3xl font-semibold">Špecifické práce</h1>
+        <p className="mt-2 text-base text-stone-600">Nepovinné. Účtujú sa inak než hodinou.</p>
+        <div className="mt-4 space-y-2">
+          {zoznam.map((polozka) => {
+            const mnozstvo = stav.specificke.find((riadok) => riadok.pracaId === polozka.id)?.mnozstvo ?? 0;
+            return (
+              <div key={polozka.id} className="flex min-h-14 items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-stone-200">
+                <span className="flex-1 font-semibold leading-tight">{polozka.nazov}</span>
+                <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavMnozstvo(polozka.id, mnozstvo - 1)}><Minus /></button>
+                <span className="w-16 text-center text-sm font-semibold">{mnozstvo ? `${mnozstvo} ${polozka.jednotka}` : polozka.jednotka}</span>
+                <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavMnozstvo(polozka.id, mnozstvo + 1)}><Plus /></button>
+              </div>
+            );
+          })}
+        </div>
+        <Button size="xl" className="mt-5 w-full" onClick={() => krok("praca")}>Hotovo</Button>
+      </div>
+    );
+  }
+
+  function posunMesiac(smer: number) {
+    setMesiacKal((aktual) => {
+      const datumMesiaca = new Date(Date.UTC(aktual.rok, aktual.mesiac - 1 + smer, 1));
+      return { rok: datumMesiaca.getUTCFullYear(), mesiac: datumMesiaca.getUTCMonth() + 1 };
+    });
+  }
+
+  function MojKalendar() {
+    const dni = dniMesiaca(mesiacKal.rok, mesiacKal.mesiac);
+    const prazdne = indexPondelok(dni[0] ?? `${mesiacKal.rok}-01-01`);
+    const moje = demo.zapisy.filter((zapis) => zapis.ludia.includes("marek"));
+    return (
+      <div className="px-4 py-5">
+        <Spat na="domov" />
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Predchádzajúci mesiac" onClick={() => posunMesiac(-1)} className="flex h-11 w-11 items-center justify-center rounded-full bg-white ring-1 ring-stone-200"><ChevronLeft /></button>
+          <h1 className="text-2xl font-semibold">{nazovMesiaca(mesiacKal.rok, mesiacKal.mesiac)}</h1>
+          <button type="button" aria-label="Ďalší mesiac" onClick={() => posunMesiac(1)} className="flex h-11 w-11 items-center justify-center rounded-full bg-white ring-1 ring-stone-200"><ChevronRight /></button>
+        </div>
+        <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-stone-400">
+          {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((nazov) => <div key={nazov}>{nazov}</div>)}
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1">
+          {Array.from({ length: prazdne }, (_, index) => <div key={`p-${index}`} />)}
+          {dni.map((den) => {
+            const zakazkyDna = [...new Set(moje.filter((zapis) => zapis.datum === den).flatMap((zapis) => zapis.bloky.map((blok) => blok.zakazkaId)))];
+            const jeDnes = den === DNES;
+            return (
+              <button
+                key={den}
+                type="button"
+                onClick={() => nastav((aktual) => ({ ...aktual, denKalendara: den, krok: "den" }))}
+                className={cn("flex min-h-14 flex-col items-center rounded-xl py-1 text-sm", jeDnes ? "bg-emerald-600 font-semibold text-white" : "bg-white ring-1 ring-stone-200")}
+              >
+                {Number(den.slice(8))}
+                <span className="mt-1 flex gap-0.5">
+                  {zakazkyDna.slice(0, 3).map((id) => (
+                    <span key={id} className={cn("h-1.5 w-1.5 rounded-full", jeDnes ? "bg-white" : "bg-emerald-600")} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  function DenKalendara() {
+    const den = stav.denKalendara ?? DNES;
+    const zapisyDna = demo.zapisy.filter((zapis) => zapis.datum === den && zapis.ludia.includes("marek"));
+    function stavText(hodnota: string) {
+      if (hodnota === "schvalene") return "Schválené";
+      if (hodnota === "rozpracovane") return "Rozpracované";
+      return "Odoslané";
+    }
+    return (
+      <div className="px-4 py-5">
+        <Spat na="kalendar" />
+        <h1 className="text-3xl font-semibold">{denVTyzdniVelky(den)} {datum(den)}</h1>
+        <div className="mt-4 grid gap-3">
+          {zapisyDna.length ? zapisyDna.map((zapis) => (
+            <article key={zapis.id} className="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+              <p className="text-sm font-semibold text-emerald-800">{stavText(zapis.stav)}</p>
+              <p className="font-semibold">{cas(zapis.od)}{zapis.do ? `–${cas(zapis.do)}` : ""}</p>
+              {zapis.bloky.map((blok, index) => (
+                <div key={`${blok.zakazkaId}-${index}`} className="mt-2">
+                  <p className="font-semibold">{zakazka(blok.zakazkaId)?.nazovKratky}</p>
+                  <p className="text-sm text-stone-600">
+                    {blok.bezRozpisu ? "bez rozpisu činností" : blok.cinnosti.map((cinnost) => cinnost.vlastnyNazov || cinnosti.find((polozka) => polozka.id === cinnost.cinnostId)?.nazov).filter(Boolean).join(", ") || "Práca"}
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 gap-1">
+                    {(blok.fotky ?? []).map((fotka) => (
+                      <NahladFotky key={fotka.id} id={fotka.id} alt={fotka.popis || "Fotka"} className="aspect-square w-full rounded-lg object-cover" />
+                    ))}
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button size="sm" onClick={() => nastav((aktual) => ({ ...aktual, doplnaZapisId: zapis.id, datum: den, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== "marek"), od: zapis.do ?? zapis.od, krok: "odkedy" }))}>Doplniť</Button>
+                    <Button size="sm" variant="outline" onClick={() => nastav({ ...prazdneRozpracovane(), krok: "odkedy", datum: DNES, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== "marek") })}>Pokračovať dnes</Button>
+                  </div>
+                </div>
+              ))}
+            </article>
+          )) : (
+            <p className="text-stone-600">V tento deň nemáš zápis.</p>
+          )}
+        </div>
+        {den <= DNES ? (
+          <Button className="mt-4 w-full" size="lg" onClick={() => nastav((aktual) => ({ ...prazdneRozpracovane(), krok: "kde", datum: den, doplnaZapisId: null }))}>Pridať zápis</Button>
+        ) : (
+          <p className="mt-4 text-sm text-stone-500">Budúce dni sa zapísať nedajú.</p>
+        )}
+      </div>
+    );
+  }
+
   function NahlasitVolno() {
-    const od = volnoOd;
-    const dokedy = volnoDo;
-    const setOd = setVolnoOd;
-    const setDokedy = setVolnoDo;
     const moznosti = Array.from({ length: 17 }, (_, index) => {
       const den = 15 + index;
       return `2026-07-${den.toString().padStart(2, "0")}`;
     });
+    const casy = Array.from({ length: 56 }, (_, index) => casZMinut(6 * 60 + index * 15));
     return (
       <div className="px-4 py-5">
         <Spat na="domov" />
         <h1 className="text-3xl font-semibold">Nahlásiť voľno</h1>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {([
+            ["den", "Celý deň"],
+            ["viac_dni", "Viac dní"],
+            ["cast_dna", "Časť dňa"],
+          ] as const).map(([id, nazov]) => (
+            <button key={id} type="button" onClick={() => setTypVolna(id)} className={cn("min-h-14 rounded-2xl px-2 text-sm font-semibold", typVolna === id ? "bg-emerald-600 text-white" : "bg-white ring-1 ring-stone-200")}>{nazov}</button>
+          ))}
+        </div>
         <label className="mt-4 block text-base font-semibold">
-          Od
-          <select value={od} onChange={(event) => setOd(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 text-[18px] ring-1 ring-stone-200">
-            {moznosti.map((den) => (
-              <option key={den} value={den}>{denVTyzdniVelky(den)} {datum(den)}</option>
-            ))}
+          {typVolna === "viac_dni" ? "Od" : "Dátum"}
+          <select value={volnoOd} onChange={(event) => setVolnoOd(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 text-[18px] ring-1 ring-stone-200">
+            {moznosti.map((den) => <option key={den} value={den}>{denVTyzdniVelky(den)} {datum(den)}</option>)}
           </select>
         </label>
-        <label className="mt-3 block text-base font-semibold">
-          Do
-          <select value={dokedy} onChange={(event) => setDokedy(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 text-[18px] ring-1 ring-stone-200">
-            {moznosti.map((den) => (
-              <option key={den} value={den}>{denVTyzdniVelky(den)} {datum(den)}</option>
-            ))}
-          </select>
+        {typVolna === "viac_dni" ? (
+          <label className="mt-3 block text-base font-semibold">
+            Do
+            <select value={volnoDo} onChange={(event) => setVolnoDo(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 text-[18px] ring-1 ring-stone-200">
+              {moznosti.map((den) => <option key={den} value={den}>{denVTyzdniVelky(den)} {datum(den)}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {typVolna === "cast_dna" ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <label className="text-base font-semibold">Od
+              <select value={casVolnaOd} onChange={(event) => setCasVolnaOd(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 ring-1 ring-stone-200">{casy.map((hodnota) => <option key={hodnota}>{hodnota}</option>)}</select>
+            </label>
+            <label className="text-base font-semibold">Do
+              <select value={casVolnaDo} onChange={(event) => setCasVolnaDo(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 ring-1 ring-stone-200">{casy.map((hodnota) => <option key={hodnota}>{hodnota}</option>)}</select>
+            </label>
+          </div>
+        ) : null}
+        <label className="mt-3 block text-base font-semibold">Dôvod (nepovinné)
+          <input value={dovodVolna} onChange={(event) => setDovodVolna(event.target.value)} className="mt-1 h-14 w-full rounded-2xl bg-white px-3 font-normal ring-1 ring-stone-200 outline-none" />
         </label>
         <Button
           size="xl"
           className="mt-5 w-full"
           onClick={() => {
-            const odDna = od <= dokedy ? od : dokedy;
-            const doDna = od <= dokedy ? dokedy : od;
-            demo.pridatVolno({ id: `v-marek-${odDna}`, zamestnanecId: "marek", od: odDna, do: doDna });
+            const odDna = typVolna === "viac_dni" && volnoOd > volnoDo ? volnoDo : volnoOd;
+            const doDna = typVolna === "viac_dni" ? (volnoOd > volnoDo ? volnoOd : volnoDo) : volnoOd;
+            demo.pridatVolno({
+              id: `v-marek-${odDna}-${typVolna}`,
+              zamestnanecId: "marek",
+              typ: typVolna,
+              od: odDna,
+              do: doDna,
+              casOd: typVolna === "cast_dna" ? casVolnaOd : undefined,
+              casDo: typVolna === "cast_dna" ? casVolnaDo : undefined,
+              dovod: dovodVolna || undefined,
+            });
             krok("domov");
           }}
         >

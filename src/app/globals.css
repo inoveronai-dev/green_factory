@@ -33,3 +33,21 @@ textarea {
 .dennik-pop {
   animation: dennik-pop 0.4s ease-out;
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #faktura-nahled,
+  #faktura-nahled * {
+    visibility: visible;
+  }
+
+  #faktura-nahled {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}

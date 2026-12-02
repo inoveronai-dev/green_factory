@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { PlanBar, TypStitok, Zisk } from "@/components/majitel/casti";
 import { InfoTip } from "@/components/InfoTip";
-import { useVypocty } from "@/context/DemoProvider";
-import { zakazky } from "@/data/demo";
+import { useDemo, useVypocty } from "@/context/DemoProvider";
 import { eur, hodinyTabulka, obdobieZakazky } from "@/lib/format";
 import { vzorecZisku } from "@/lib/vypocty";
 
 export function Zakazky() {
+  const { zakazky } = useDemo();
   const { vysledky } = useVypocty();
   return (
     <div className="space-y-4">

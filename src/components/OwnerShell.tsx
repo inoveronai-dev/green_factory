@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  BookOpen,
   Briefcase,
+  CalendarDays,
   ClipboardCheck,
   FileText,
   LayoutDashboard,
+  Receipt,
   Ruler,
   Tractor,
   Users,
@@ -12,7 +15,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { zakazky } from "@/data/demo";
 import { useDemo } from "@/context/DemoProvider";
 import { cn } from "@/lib/utils";
 
@@ -24,12 +26,15 @@ const polozky = [
   { href: "/majitel/vyplaty", nazov: "Výplaty", ikona: Wallet },
   { href: "/majitel/normy", nazov: "Moje normy", ikona: Ruler },
   { href: "/majitel/stroje", nazov: "Stroje", ikona: Tractor },
+  { href: "/majitel/kniznica", nazov: "Knižnica", ikona: BookOpen },
+  { href: "/majitel/doklady", nazov: "Doklady", ikona: Receipt },
+  { href: "/majitel/kalendar", nazov: "Kalendár", ikona: CalendarDays },
   { href: "/majitel/tim", nazov: "Tím", ikona: Users },
 ] as const;
 
 export function OwnerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { zapisy, vyuctovane } = useDemo();
+  const { zapisy, vyuctovane, zakazky } = useDemo();
   const kontrola = zapisy.filter((zapis) => zapis.stav === "na_kontrolu").length;
   const faktury = zakazky.filter(
     (zakazka) => zakazka.pripraveneNaVyuctovanie && !vyuctovane.includes(zakazka.id),

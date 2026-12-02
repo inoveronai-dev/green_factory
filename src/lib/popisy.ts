@@ -21,6 +21,17 @@ export const nazovPomeru: Record<TypZamestnanca, string> = {
   brigada: "Brigáda",
 };
 
+export const nazovOdmeny = {
+  hodinova: "Hodinová",
+  fixna: "Fixná",
+  fix_hodiny: "Fix + hodiny",
+} as const;
+
+export const nazovObdobiaVyplaty = {
+  tyzdenne: "Týždenne",
+  mesacne: "Mesačne",
+} as const;
+
 export function slovoZapisal(pohlavie: Pohlavie | undefined): string {
   return pohlavie === "zena" ? "Zapísala" : "Zapísal";
 }

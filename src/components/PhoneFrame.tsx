@@ -13,7 +13,7 @@ export function PhoneFrame({ children }: { children: React.ReactNode }) {
             <Battery className="h-3.5 w-3.5" />
           </span>
         </div>
-        <div data-dennik-scroll className="min-h-[calc(100dvh-9.5rem)] flex-1 overflow-y-auto lg:min-h-0">
+        <div data-dennik-scroll className="min-h-[calc(100dvh-9.5rem)] flex-1 overflow-y-auto pb-24 lg:min-h-0 lg:pb-4">
           {children}
         </div>
       </div>

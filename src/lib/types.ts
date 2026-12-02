@@ -1,9 +1,48 @@
 export type TypZamestnanca = "tpp" | "brigada";
 export type TypZakazky = "udrzba" | "realizacia" | "m2" | "bm" | "mesto";
 export type StavZakazky = "prebieha" | "hotovo";
-export type StavZapisu = "schvalene" | "na_kontrolu";
-
+export type StavZapisu = "rozpracovane" | "odoslane" | "na_kontrolu" | "schvalene";
 export type Pohlavie = "muz" | "zena";
+
+export type SposobOdmeny = "hodinova" | "fixna" | "fix_hodiny";
+export type ObdobieVyplaty = "tyzdenne" | "mesacne";
+export type StavVyplaty = "caka" | "skontrolovane" | "vyplatene";
+
+export type VyuctovanieRezim = "mesacne" | "stvrtrocne" | "po_dokonceni";
+export type StavObdobia = "otvorene" | "vyuctovane";
+
+export type KategoriaMaterialu =
+  | "rastliny-trvalky"
+  | "rastliny-kriky"
+  | "rastliny-stromy"
+  | "substrat"
+  | "mulc"
+  | "kamen"
+  | "dlazba"
+  | "travnik"
+  | "hnojiva"
+  | "ine";
+
+export type TypOdpadu = "bio" | "zemina" | "kamene" | "stavebny" | "ine";
+export type JednotkaOdpadu = "m3" | "t" | "vlecka" | "bigbag";
+export type JednotkaStroja = "mh" | "hodina";
+export type TypVolna = "den" | "viac_dni" | "cast_dna";
+export type StavDokladu = "priradeny" | "nepriradeny" | "caka_na_precitanie";
+export type StavZiadosti = "caka" | "schvalena" | "zamietnuta";
+
+export interface Odmena {
+  sposob: SposobOdmeny;
+  obdobie: ObdobieVyplaty;
+  /** €/h pri hodinovej odmene a pri hodinách nad rozsah. */
+  sadzba: number;
+  /** Pevná suma za obdobie výplaty. */
+  fix: number;
+  /** Dohodnuté hodiny za obdobie výplaty. */
+  dohodnuteHodiny: number;
+  /** Koľko firmu stojí hodina. Už vrátane odvodov. */
+  nakladovaSadzba: number;
+  nakladovaRucne: boolean;
+}
 
 export interface Zamestnanec {
   id: string;
@@ -12,10 +51,12 @@ export interface Zamestnanec {
   pohlavie: Pohlavie;
   typ: TypZamestnanca;
   rola: string;
+  /** Hrubá hodinová sadzba. Pri fixe je to ekvivalent fix ÷ dohodnuté hodiny. */
   hodinovaMzda: number;
   koeficientOdvodov: number;
   fakturacnaSadzba: number;
   farba: string;
+  odmena: Odmena;
 }
 
 export interface HistoriaNakladov {
@@ -24,6 +65,11 @@ export interface HistoriaNakladov {
   materialNakup: number;
   materialPredaj: number;
   strojeMH: number;
+}
+
+export interface CastZakazky {
+  id: string;
+  nazov: string;
 }
 
 export interface Zakazka {
@@ -49,6 +95,12 @@ export interface Zakazka {
   /** Mesiac konca / aktuálneho stavu, napr. "2026-07". */
   obdobieDo: string;
   historia: HistoriaNakladov;
+  vyuctovanie: VyuctovanieRezim;
+  /** Prirážka na materiál z dokladov, v percentách. */
+  prirazkaDokladov: number;
+  casti: CastZakazky[];
+  /** Či sa stroje účtujú zákazníkovi. Náklad ide do zisku vždy. */
+  uctovatStroje: boolean;
 }
 
 export interface CinnostDef {
@@ -78,17 +130,42 @@ export interface NormaZaklad {
 export interface MaterialPolozka {
   id: string;
   nazov: string;
+  kategoria: KategoriaMaterialu;
   skupina: string;
   podskupina?: string;
   jednotka: string;
   nakup: number;
+  predaj: number;
   prirazka: number;
+  archivovana?: boolean;
+}
+
+export interface OdpadSadzba {
+  id: string;
+  typ: TypOdpadu;
+  nazov: string;
+  jednotka: JednotkaOdpadu;
+  nakup: number;
+  predaj: number;
+  archivovana?: boolean;
 }
 
 export interface StrojDef {
   id: string;
   nazov: string;
+  jednotka: JednotkaStroja;
   nakladNaMH: number;
+  nakladovaSadzba: number;
+  fakturacnaSadzba: number;
+  archivovana?: boolean;
+}
+
+export interface SpecifickaPraca {
+  id: string;
+  nazov: string;
+  jednotka: string;
+  cena: number;
+  archivovana?: boolean;
 }
 
 export interface CinnostZapis {
@@ -109,15 +186,47 @@ export interface StrojZapis {
   mhDo: number;
 }
 
+export interface OdpadZapis {
+  odpadId: string;
+  mnozstvo: number;
+}
+
+export interface SpecifickaPracaZapis {
+  pracaId: string;
+  mnozstvo: number;
+}
+
+export interface FotkaZaznam {
+  id: string;
+  popis: string;
+  vytvorena: string;
+  /** Či ju majiteľ priloží k faktúre. */
+  kFakture?: boolean;
+}
+
 export interface BlokPrace {
   zakazkaId: string;
+  castId?: string;
   cinnosti: CinnostZapis[];
   material: MaterialZapis[];
   stroje: StrojZapis[];
+  odpad?: OdpadZapis[];
+  fotky?: FotkaZaznam[];
+  specificke?: SpecifickaPracaZapis[];
+  /** Práca v minútach, keď zamestnanec preskočil rozpis činností. */
+  pracaMin?: number;
+  bezRozpisu?: boolean;
   cestaMin: number;
   dovozMin: number;
   nakladanieMin: number;
   prestojMin: number;
+}
+
+export interface HistoriaZmeny {
+  id: string;
+  kedy: string;
+  kto: string;
+  popis: string;
 }
 
 export interface DennyZapis {
@@ -130,13 +239,53 @@ export interface DennyZapis {
   do: string | null;
   prestavkaMin: number;
   bloky: BlokPrace[];
+  historia?: HistoriaZmeny[];
 }
 
 export interface Volno {
   id: string;
   zamestnanecId: string;
+  typ: TypVolna;
   od: string;
   do: string;
+  casOd?: string;
+  casDo?: string;
+  dovod?: string;
+}
+
+export interface RozdelenieDokladu {
+  zakazkaId: string;
+  castId?: string;
+  suma: number;
+}
+
+export interface Doklad {
+  id: string;
+  fotkaId: string | null;
+  suma: number | null;
+  datum: string;
+  obchod: string;
+  poznamka: string;
+  pridal: string;
+  vytvoreny: string;
+  stav: StavDokladu;
+  rozdelenie: RozdelenieDokladu[];
+  prilozitKFakture?: boolean;
+  ukazkoveCitanie?: boolean;
+}
+
+export interface ZiadostOZmenu {
+  id: string;
+  zapisId: string;
+  zamestnanecId: string;
+  kedy: string;
+  povodny: DennyZapis;
+  novy: DennyZapis;
+  stav: StavZiadosti;
+}
+
+export interface Nastavenia {
+  maxDniSpat: number;
 }
 
 export interface TerenZaznam {
@@ -181,8 +330,13 @@ export interface VysledokZakazky {
   mzdovyNaklad: number;
   materialNakup: number;
   materialPredaj: number;
+  dokladyNakup: number;
+  dokladyPredaj: number;
+  odpadNakup: number;
+  odpadPredaj: number;
   strojeMH: number;
   strojeNaklad: number;
+  strojeTrzba: number;
   trzba: number;
   zisk: number;
   naivnyZisk: number;
@@ -210,6 +364,10 @@ export interface Vyplata {
   dni: number;
   caka: boolean;
   dniRozpis: DenVyplaty[];
+  sposob: SposobOdmeny;
+  obdobie: ObdobieVyplaty;
+  stavVyplaty: StavVyplaty;
+  poznamka: string;
 }
 
 export interface NormaVysledok extends NormaZaklad {
@@ -234,6 +392,27 @@ export interface FakturaRiadok {
   mnozstvo: string;
   cena: number;
   spolu: number;
+  fotkaId?: string;
+}
+
+export interface FakturaSkupina {
+  nazov: string;
+  riadky: FakturaRiadok[];
+  medzisucet: number;
+}
+
+export interface FakturaCast {
+  castId: string;
+  nazov: string;
+  skupiny: FakturaSkupina[];
+  medzisucet: number;
+}
+
+export interface FakturaObdobieBlok {
+  obdobieId: string;
+  nazov: string;
+  casti: FakturaCast[];
+  medzisucet: number;
 }
 
 export interface Faktura {
@@ -242,4 +421,14 @@ export interface Faktura {
   zaklad: number;
   dph: number;
   spolu: number;
+  obdobia: FakturaObdobieBlok[];
+  fotky: FotkaZaznam[];
+  doklady: Doklad[];
+}
+
+export interface ObdobieInfo {
+  id: string;
+  nazov: string;
+  od: string;
+  do: string;
 }

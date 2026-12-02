@@ -1,0 +1,103 @@
+import { planDnes } from "@/data/demo";
+import type { BlokPrace, FotkaZaznam } from "@/lib/types";
+import { DEMO_TERAZ, DNES } from "@/lib/vypocty";
+
+export type KrokZamestnanca =
+  | "domov"
+  | "kde"
+  | "cast"
+  | "kto"
+  | "odkedy"
+  | "praca"
+  | "cinnosti"
+  | "material"
+  | "stroj"
+  | "odpad"
+  | "fotka"
+  | "doklad"
+  | "specificke"
+  | "odchodCas"
+  | "odchod"
+  | "mnozstva"
+  | "po"
+  | "koniec"
+  | "koniecCas"
+  | "odoslane"
+  | "mesiac"
+  | "doplnit"
+  | "kalendar"
+  | "den"
+  | "doplnenie"
+  | "volno";
+
+export interface Rozpracovane {
+  krok: KrokZamestnanca;
+  datum: string;
+  zakazkaId: string | null;
+  castId: string | null;
+  ludia: string[];
+  od: string;
+  doCasu: string;
+  cinnosti: string[];
+  vlastnyText: string;
+  material: { polozkaId: string; mnozstvo: number }[];
+  odpad: { odpadId: string; mnozstvo: number }[];
+  fotky: FotkaZaznam[];
+  specificke: { pracaId: string; mnozstvo: number }[];
+  bezRozpisu: boolean;
+  pouzitStroj: boolean;
+  strojId: string;
+  mhOd: number;
+  mhDo: number;
+  cestaMin: number;
+  dovozMin: number;
+  nakladanieMin: number;
+  prestojMin: number;
+  prestavkaMin: number;
+  rozdelenie: Record<string, number>;
+  mnozstva: Record<string, number>;
+  aktualnyOd: string;
+  aktualnyDo: string;
+  hotove: BlokPrace[];
+  prestavkyDna: number;
+  prvyOd: string | null;
+  doplnaZapisId: string | null;
+  denKalendara: string | null;
+}
+
+export function prazdneRozpracovane(): Rozpracovane {
+  return {
+    krok: "domov",
+    datum: DNES,
+    zakazkaId: planDnes.zakazkaId,
+    castId: "hlavna",
+    ludia: [...planDnes.kolegovia],
+    od: "7:30",
+    doCasu: DEMO_TERAZ,
+    cinnosti: [],
+    vlastnyText: "",
+    material: [],
+    odpad: [],
+    fotky: [],
+    specificke: [],
+    bezRozpisu: false,
+    pouzitStroj: false,
+    strojId: "avant",
+    mhOd: 2306,
+    mhDo: 2308,
+    cestaMin: 0,
+    dovozMin: 0,
+    nakladanieMin: 0,
+    prestojMin: 0,
+    prestavkaMin: 0,
+    rozdelenie: {},
+    mnozstva: {},
+    aktualnyOd: "7:30",
+    aktualnyDo: DEMO_TERAZ,
+    hotove: [],
+    prestavkyDna: 0,
+    prvyOd: null,
+    doplnaZapisId: null,
+    denKalendara: null,
+  };
+}

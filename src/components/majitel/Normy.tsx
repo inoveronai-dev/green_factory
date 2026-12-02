@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FAKTURACNA_SADZBA_PONUKY } from "@/data/demo";
+import { FAKTURACNA_SADZBA_PONUKY } from "@/lib/data";
 import { useVypocty } from "@/context/DemoProvider";
 import { eur, hodinyTabulka } from "@/lib/format";
 import { hodinyPonuky } from "@/lib/vypocty";

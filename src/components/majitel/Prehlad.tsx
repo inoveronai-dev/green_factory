@@ -4,12 +4,13 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { zakazka, zakazky, zamestnanec, zamestnanci } from "@/data/demo";
+import { zakazka, zamestnanec } from "@/lib/data";
 import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
+import type { Volno } from "@/lib/types";
 import { cerpaneDni, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
 
 export function Prehlad() {
-  const { firma, zapisy, teren, volno, vyuctovane } = useDemo();
+  const { firma, zapisy, teren, volno, vyuctovane, zakazky, zamestnanci, doklady } = useDemo();
   const { vysledky, vyplaty, julovyZisk } = useVypocty();
   const schvaleneHodiny = juloveHodiny(zapisy, true);
   const vsetkyHodiny = juloveHodiny(zapisy, false);
@@ -21,7 +22,6 @@ export function Prehlad() {
   const mzdy = vyplaty.reduce((suma, vyplata) => suma + vyplata.hrubaMzda, 0);
   const horvath = vysledky.find((vysledok) => vysledok.zakazkaId === "horvath");
   const kovac = zakazky.find((polozka) => polozka.id === "kovac");
-  const lucia = volno.find((zaznam) => zaznam.zamestnanecId === "lucia");
   const tomasPiatok = zapisy.some((zapis) => zapis.datum === "2026-07-10" && zapis.ludia.includes("tomas"));
   const graf = hodinyPoTyzdnoch(zapisy.filter((zapis) => jeVJuli(zapis.datum)));
   const maxHodiny = Math.max(1, ...vyplaty.map((vyplata) => vyplata.hodiny));
@@ -41,7 +41,8 @@ export function Prehlad() {
       ? `Terénne úpravy Kováčovci: ${kovac.planovaneDni} dni naplánované, ${cislo(cerpaneDni("kovac", zapisy), 1).replace(",0", "")} vyčerpané`
       : null,
     !tomasPiatok ? "Tomáš nezapísal piatok" : null,
-    lucia ? `Lucia má voľno ${datumKratky(lucia.od)} – ${datumKratky(lucia.do)}` : null,
+    ...volno.map((zaznam) => textVolna(zaznam, zamestnanec(zaznam.zamestnanecId)?.meno ?? "Niekto")),
+    textNepriradenych(doklady.filter((doklad) => doklad.stav === "nepriradeny" || doklad.rozdelenie.length === 0).length),
   ].filter(Boolean) as string[];
 
   return (
@@ -72,7 +73,7 @@ export function Prehlad() {
           info="Zisk = tržby za prácu a fakturovaný materiál v júli − mzdové náklady s odvodmi − materiál v nákupnej cene − stroje za júl."
         />
         <CisloKarta nazov="Pripravené na vyúčtovanie" hodnota={String(naFakturu)} popis="zákazky s podkladmi" ton="ok" href="/majitel/vyuctovanie" />
-        <CisloKarta nazov="Mzdy za júl" hodnota={eur(mzdy)} popis="hrubé mzdy zo schválených hodín" info="Hrubá mzda = schválené hodiny × hodinová mzda. Odvody sú v náklade zákazky, nie v tejto karte." />
+        <CisloKarta nazov="Mzdy za júl" hodnota={eur(mzdy)} popis="sumy na výplatu za júl" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov." />
       </div>
 
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
@@ -149,4 +150,19 @@ export function Prehlad() {
       </section>
     </div>
   );
+}
+
+function textVolna(zaznam: Volno, meno: string): string {
+  if (zaznam.typ === "cast_dna" && zaznam.casOd) {
+    return `${meno} – ${datumKratky(zaznam.od)} od ${cas(zaznam.casOd)} nebude`;
+  }
+  if (zaznam.od === zaznam.do) return `${meno} – ${datumKratky(zaznam.od)} nebude`;
+  return `${meno} má voľno ${datumKratky(zaznam.od)} – ${datumKratky(zaznam.do)}`;
+}
+
+function textNepriradenych(pocet: number): string | null {
+  if (!pocet) return null;
+  if (pocet === 1) return "1 doklad nie je priradený k zákazke";
+  if (pocet < 5) return `${pocet} doklady nie sú priradené k zákazke`;
+  return `${pocet} dokladov nie je priradených k zákazke`;
 }

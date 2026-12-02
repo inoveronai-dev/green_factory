@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { NahladFotky, Zvacsenina } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
-import { cinnosti, material, menoLudi, zakazka, zamestnanec } from "@/data/demo";
+import { cinnosti, menoLudi, zakazka, zamestnanec } from "@/lib/data";
 import { cas, datum, denVTyzdniVelky, minutyAkoText, mnozstvoText, textCakajucichDni } from "@/lib/format";
 import { slovoZapisal } from "@/lib/popisy";
 import type { DennyZapis } from "@/lib/types";
-import { blokMinuty, hodinyZMinut, minutyCasu, prekryvajuSa, trvanieMinuty, upozorneniaZapisu, strojProblemy } from "@/lib/vypocty";
+import { blokJeBezRozpisu, blokMinuty, hodinyZMinut, minutyCasu, prekryvajuSa, trvanieMinuty, upozorneniaZapisu, strojProblemy } from "@/lib/vypocty";
 
 export function Kontrola() {
   const demo = useDemo();
@@ -22,9 +23,12 @@ export function Kontrola() {
 
   if (!cakajuce.length) {
     return (
-      <div className="rounded-2xl bg-emerald-50 px-6 py-16 text-center">
-        <p className="text-3xl font-semibold text-emerald-800">Všetko schválené ✓</p>
-        <p className="mt-2 text-stone-600">Na kontrole už nič nečaká.</p>
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-emerald-50 px-6 py-16 text-center">
+          <p className="text-3xl font-semibold text-emerald-800">Všetko schválené ✓</p>
+          <p className="mt-2 text-stone-600">Na kontrole už nič nečaká.</p>
+        </div>
+        <Ziadosti />
       </div>
     );
   }
@@ -43,19 +47,44 @@ export function Kontrola() {
       {cakajuce.map((zapis) => (
         <KartaKontroly key={zapis.id} zapis={zapis} />
       ))}
+      <Ziadosti />
     </div>
+  );
+}
+
+function Ziadosti() {
+  const demo = useDemo();
+  const cakajuce = demo.ziadosti.filter((ziadost) => ziadost.stav === "caka");
+  if (!cakajuce.length) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold">Žiadosti o zmenu</h2>
+      {cakajuce.map((ziadost) => (
+        <article key={ziadost.id} className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+          <p className="font-semibold">{demo.zamestnanci.find((osoba) => osoba.id === ziadost.zamestnanecId)?.meno} · {datum(ziadost.povodny.datum)}</p>
+          <p className="mt-2 text-sm text-stone-600">Pôvodne {ziadost.povodny.od}–{ziadost.povodny.do ?? "bez konca"} · novo {ziadost.novy.od}–{ziadost.novy.do ?? "bez konca"}</p>
+          <div className="mt-3 flex gap-2">
+            <Button onClick={() => { demo.pridatZapis({ ...ziadost.novy, stav: "schvalene" }); demo.ulozZiadost({ ...ziadost, stav: "schvalena" }); }}>Schváliť</Button>
+            <Button variant="outline" onClick={() => demo.ulozZiadost({ ...ziadost, stav: "zamietnuta" })}>Zamietnuť</Button>
+          </div>
+        </article>
+      ))}
+    </section>
   );
 }
 
 function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
   const demo = useDemo();
+  const material = demo.material;
   const [uprava, setUprava] = useState(false);
   const [od, setOd] = useState(zapis.od);
   const [koniec, setKoniec] = useState(zapis.do ?? "15:30");
   const problemy = strojProblemy(demo.zapisy);
   const meno = (id: string) => zamestnanec(id)?.meno ?? id;
   const nazov = (id: string) => zakazka(id)?.nazovKratky ?? id;
+  const [fotka, setFotka] = useState<string | null>(null);
   const texty = upozorneniaZapisu(zapis, demo.zapisy, cinnosti, problemy, nazov);
+  const bezRozpisu = zapis.bloky.some((blok) => blokJeBezRozpisu(blok));
   const iny = demo.zapisy.find((polozka) => polozka.id !== zapis.id && prekryvajuSa({ ...zapis, do: zapis.do ?? koniec }, polozka));
 
   return (
@@ -65,6 +94,7 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
           <p className="text-sm text-stone-500">{denVTyzdniVelky(zapis.datum)} {datum(zapis.datum)}</p>
           <h2 className="text-xl font-semibold">{menoLudi(zapis.ludia)}</h2>
           <p className="text-sm text-stone-500">{slovoZapisal(zamestnanec(zapis.zapisal)?.pohlavie)} {meno(zapis.zapisal)}</p>
+          {bezRozpisu ? <p className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-600">bez rozpisu činností</p> : null}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setUprava((hodnota) => !hodnota)}>Upraviť</Button>
@@ -104,6 +134,15 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
                 }).join(", ")}
               </p>
             ) : null}
+            {(blok.fotky ?? []).length ? (
+              <div className="mt-2 flex gap-2">
+                {blok.fotky?.map((fotkaZaznam) => (
+                  <button key={fotkaZaznam.id} type="button" onClick={() => setFotka(fotkaZaznam.id)}>
+                    <NahladFotky id={fotkaZaznam.id} alt={fotkaZaznam.popis || "Fotka zo zákazky"} className="h-16 w-16 rounded-lg object-cover" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </li>
         ))}
         <li>
@@ -138,6 +177,12 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
         </div>
       ) : null}
       <p className="mt-3 text-xs text-stone-400">Súčet blokov {minutyAkoText(zapis.bloky.reduce((suma, blok) => suma + blokMinuty(blok), 0))}</p>
+      {(zapis.historia ?? []).length ? (
+        <ul className="mt-3 text-xs text-stone-500">
+          {zapis.historia?.map((zmena) => <li key={zmena.id}>{zmena.kto} · {zmena.popis}</li>)}
+        </ul>
+      ) : null}
+      {fotka ? <Zvacsenina id={fotka} popis="Fotka zo zákazky" onZavri={() => setFotka(null)} /> : null}
     </article>
   );
 }

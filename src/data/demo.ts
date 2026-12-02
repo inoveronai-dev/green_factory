@@ -3,8 +3,10 @@ import type {
   BlokPrace,
   CinnostDef,
   DennyZapis,
+  KategoriaMaterialu,
   MaterialPolozka,
   NormaZaklad,
+  Odmena,
   PlanDna,
   StrojDef,
   TerenZaznam,
@@ -18,13 +20,25 @@ export const MARZA_PONUKY = 0.1;
 export const USATRENY_CAS = 14;
 export const NAKLAD_AVANT = 18;
 
+function hodinovaOdmena(sadzba: number, obdobie: Odmena["obdobie"], koeficient: number): Odmena {
+  return {
+    sposob: "hodinova",
+    obdobie,
+    sadzba,
+    fix: 0,
+    dohodnuteHodiny: obdobie === "tyzdenne" ? 40 : 160,
+    nakladovaSadzba: Math.round(sadzba * koeficient * 100) / 100,
+    nakladovaRucne: false,
+  };
+}
+
 export const zamestnanci: Zamestnanec[] = [
-  { id: "marek", meno: "Marek", iniciály: "MA", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#059669" },
-  { id: "jana", meno: "Jana", iniciály: "JA", pohlavie: "zena", typ: "tpp", rola: "Záhradníčka", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#0f766e" },
-  { id: "tomas", meno: "Tomáš", iniciály: "TO", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 10, koeficientOdvodov: 1.35, fakturacnaSadzba: 27, farba: "#0369a1" },
-  { id: "peter", meno: "Peter", iniciály: "PE", pohlavie: "muz", typ: "tpp", rola: "Vedúci partie", hodinovaMzda: 11, koeficientOdvodov: 1.35, fakturacnaSadzba: 28, farba: "#4338ca" },
-  { id: "lucia", meno: "Lucia", iniciály: "LU", pohlavie: "zena", typ: "brigada", rola: "Brigádnička", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#c2410c" },
-  { id: "martin", meno: "Martin", iniciály: "MR", pohlavie: "muz", typ: "brigada", rola: "Brigádnik", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#be185d" },
+  { id: "marek", meno: "Marek", iniciály: "MA", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#059669", odmena: hodinovaOdmena(9, "mesacne", 1.35) },
+  { id: "jana", meno: "Jana", iniciály: "JA", pohlavie: "zena", typ: "tpp", rola: "Záhradníčka", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#0f766e", odmena: hodinovaOdmena(9, "mesacne", 1.35) },
+  { id: "tomas", meno: "Tomáš", iniciály: "TO", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 10, koeficientOdvodov: 1.35, fakturacnaSadzba: 27, farba: "#0369a1", odmena: { sposob: "fixna", obdobie: "mesacne", sadzba: 0, fix: 1600, dohodnuteHodiny: 160, nakladovaSadzba: 13.5, nakladovaRucne: false } },
+  { id: "peter", meno: "Peter", iniciály: "PE", pohlavie: "muz", typ: "tpp", rola: "Vedúci partie", hodinovaMzda: 11, koeficientOdvodov: 1.35, fakturacnaSadzba: 28, farba: "#4338ca", odmena: { sposob: "fixna", obdobie: "mesacne", sadzba: 0, fix: 1760, dohodnuteHodiny: 160, nakladovaSadzba: 14.85, nakladovaRucne: false } },
+  { id: "lucia", meno: "Lucia", iniciály: "LU", pohlavie: "zena", typ: "brigada", rola: "Brigádnička", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#c2410c", odmena: hodinovaOdmena(7, "tyzdenne", 1.1) },
+  { id: "martin", meno: "Martin", iniciály: "MR", pohlavie: "muz", typ: "brigada", rola: "Brigádnik", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#be185d", odmena: { sposob: "fix_hodiny", obdobie: "tyzdenne", sadzba: 10, fix: 280, dohodnuteHodiny: 40, nakladovaSadzba: 7.7, nakladovaRucne: false } },
 ];
 
 const bezHistorie = {
@@ -35,7 +49,22 @@ const bezHistorie = {
   strojeMH: 0,
 };
 
-export const zakazky: Zakazka[] = [
+type ZakazkaBezNoveho = Omit<Zakazka, "vyuctovanie" | "prirazkaDokladov" | "casti" | "uctovatStroje">;
+
+function dokonciZakazku(
+  zakazka: ZakazkaBezNoveho,
+  doplnok: Partial<Pick<Zakazka, "vyuctovanie" | "prirazkaDokladov" | "casti" | "uctovatStroje">> = {},
+): Zakazka {
+  return {
+    ...zakazka,
+    vyuctovanie: doplnok.vyuctovanie ?? "po_dokonceni",
+    prirazkaDokladov: doplnok.prirazkaDokladov ?? 0,
+    casti: doplnok.casti ?? [{ id: "hlavna", nazov: "Hlavná práca" }],
+    uctovatStroje: doplnok.uctovatStroje ?? zakazka.typ === "udrzba",
+  };
+}
+
+const zakazkyNedokoncene: ZakazkaBezNoveho[] = [
   {
     id: "novakovci",
     nazov: "Údržba záhrady – Novákovci",
@@ -215,6 +244,23 @@ export const zakazky: Zakazka[] = [
   },
 ];
 
+export const zakazky: Zakazka[] = zakazkyNedokoncene.map((zakazka) => {
+  if (zakazka.id === "novakovci") {
+    return dokonciZakazku(zakazka, {
+      vyuctovanie: "mesacne",
+      prirazkaDokladov: 0,
+      casti: [
+        { id: "hlavna", nazov: "Pravidelná údržba" },
+        { id: "vysadba", nazov: "Výsadba trvaliek (naviac)" },
+        { id: "zavlaha", nazov: "Oprava závlahy" },
+      ],
+    });
+  }
+  if (zakazka.id === "mesto") return dokonciZakazku(zakazka, { vyuctovanie: "stvrtrocne", uctovatStroje: false });
+  if (zakazka.id === "agro") return dokonciZakazku(zakazka, { vyuctovanie: "mesacne", prirazkaDokladov: 10 });
+  return dokonciZakazku(zakazka);
+});
+
 export const cinnosti: CinnostDef[] = [
   { id: "kosenie", nazov: "Kosenie", ikona: "scissors", mnozstvo: { jednotka: "m²", otazka: "Koľko m² ste pokosili?", navrch: 200 } },
   { id: "hrabanie", nazov: "Hrabanie lístia", ikona: "leaf", mnozstvo: { jednotka: "m²", otazka: "Koľko m² ste pohrabali?", navrch: 150 } },
@@ -236,7 +282,20 @@ export const normyZaklad: NormaZaklad[] = [
   { cinnostId: "strihanie", nazov: "Strihanie živého plota", jednotkaPopis: "bm", jednotka: "bm", zaklad: 1, povodnyOdhadHodin: 0.1, sucetHodin: 60, sucetMnozstva: 400, pocetMerani: 15 },
 ];
 
-export const material: MaterialPolozka[] = [
+function kategoriaMaterialu(polozka: { id: string; skupina: string; podskupina?: string }): KategoriaMaterialu {
+  if (polozka.id === "hnojivo") return "hnojiva";
+  if (polozka.podskupina === "Trvalky") return "rastliny-trvalky";
+  if (polozka.podskupina === "Kríky") return "rastliny-kriky";
+  if (polozka.podskupina === "Stromy") return "rastliny-stromy";
+  if (polozka.skupina === "Substrát") return "substrat";
+  if (polozka.skupina === "Mulč") return "mulc";
+  if (polozka.skupina === "Kameň") return "kamen";
+  if (polozka.skupina === "Dlažba") return "dlazba";
+  if (polozka.skupina === "Trávnik") return "travnik";
+  return "ine";
+}
+
+const materialNedokoncene: Omit<MaterialPolozka, "kategoria" | "predaj">[] = [
   { id: "trvalky", nazov: "Trvalky", skupina: "Rastliny", podskupina: "Trvalky", jednotka: "ks", nakup: 3.5, prirazka: 0.3 },
   { id: "okrasne-travy", nazov: "Okrasné trávy", skupina: "Rastliny", podskupina: "Trvalky", jednotka: "ks", nakup: 4.2, prirazka: 0.3 },
   { id: "levandula", nazov: "Levanduľa", skupina: "Rastliny", podskupina: "Trvalky", jednotka: "ks", nakup: 2.8, prirazka: 0.3 },
@@ -259,9 +318,18 @@ export const material: MaterialPolozka[] = [
   { id: "textilia", nazov: "Textília proti burine", skupina: "Mulč", jednotka: "m²", nakup: 0.8, prirazka: 0.3 },
 ];
 
-export const skupinyMaterialu = ["Rastliny", "Substrát", "Mulč", "Kameň", "Dlažba", "Trávnik"];
+export const material: MaterialPolozka[] = materialNedokoncene.map((polozka) => ({
+  ...polozka,
+  kategoria: kategoriaMaterialu(polozka),
+  predaj: Math.round(polozka.nakup * (1 + polozka.prirazka) * 100) / 100,
+}));
 
-export const stroje: StrojDef[] = [{ id: "avant", nazov: "Avant", nakladNaMH: NAKLAD_AVANT }];
+export const skupinyMaterialu = ["Rastliny", "Substrát", "Mulč", "Kameň", "Dlažba", "Trávnik", "Hnojivá", "Iné"];
+
+export const stroje: StrojDef[] = [
+  { id: "avant", nazov: "Avant", jednotka: "mh", nakladNaMH: NAKLAD_AVANT, nakladovaSadzba: NAKLAD_AVANT, fakturacnaSadzba: 35 },
+  { id: "krovinorez", nazov: "Krovinorez", jednotka: "hodina", nakladNaMH: 4, nakladovaSadzba: 4, fakturacnaSadzba: 8 },
+];
 
 export const planDnes: PlanDna = {
   zamestnanecId: "marek",
@@ -277,7 +345,8 @@ export const dnesVTerene: TerenZaznam[] = [
 ];
 
 export const volnoPovodne: Volno[] = [
-  { id: "v-lucia", zamestnanecId: "lucia", od: "2026-07-16", do: "2026-07-17" },
+  { id: "v-lucia", zamestnanecId: "lucia", typ: "viac_dni", od: "2026-07-16", do: "2026-07-17", dovod: "Dovolenka" },
+  { id: "v-jana-cast", zamestnanecId: "jana", typ: "cast_dna", od: "2026-07-20", do: "2026-07-20", casOd: "12:00", casDo: "16:00", dovod: "Lekár" },
 ];
 
 type CinnostVstup = [string, number, number?];
@@ -317,6 +386,10 @@ function den(vstup: {
     ],
     material: (blok.mat ?? []).map(([polozkaId, mnozstvo]) => ({ polozkaId, mnozstvo })),
     stroje: blok.mh ? [{ strojId: "avant", mhOd: blok.mh[0], mhDo: blok.mh[1] }] : [],
+    odpad: [],
+    fotky: [],
+    specificke: [],
+    castId: "hlavna",
     cestaMin: blok.cesta ?? 0,
     dovozMin: blok.dovoz ?? 0,
     nakladanieMin: blok.nakladanie ?? 0,
@@ -332,6 +405,7 @@ function den(vstup: {
     do: vstup.do,
     prestavkaMin: vstup.prestavka ?? 0,
     bloky,
+    historia: [],
   };
   if (zapis.do) {
     const net = trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useDemo } from "@/context/DemoProvider";
-import { NAKLAD_AVANT, zamestnanec } from "@/data/demo";
+import { NAKLAD_AVANT, zamestnanec } from "@/lib/data";
 import { cislo, datum, eur, mh } from "@/lib/format";
 import { jeVJuli, strojProblemy } from "@/lib/vypocty";
 

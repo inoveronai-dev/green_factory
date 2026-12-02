@@ -1,5 +1,8 @@
+import { nakladNaHodinu } from "@/lib/data/odmena";
 import { cas, zaokruhli } from "@/lib/format";
 import type {
+  Doklad,
+  OdpadSadzba,
   BlokPrace,
   CinnostDef,
   DennyZapis,
@@ -81,7 +84,13 @@ export function reziaMinuty(blok: BlokPrace): number {
 }
 
 export function pracaMinuty(blok: BlokPrace): number {
-  return blok.cinnosti.reduce((suma, cinnost) => suma + cinnost.minuty, 0);
+  const zCinnosti = blok.cinnosti.reduce((suma, cinnost) => suma + cinnost.minuty, 0);
+  if (blok.bezRozpisu) return blok.pracaMin ?? zCinnosti;
+  return zCinnosti > 0 ? zCinnosti : (blok.pracaMin ?? 0);
+}
+
+export function blokJeBezRozpisu(blok: BlokPrace): boolean {
+  return Boolean(blok.bezRozpisu) || (blok.cinnosti.length === 0 && (blok.pracaMin ?? 0) > 0);
 }
 
 export function blokMinuty(blok: BlokPrace): number {
@@ -146,14 +155,6 @@ export function upozorneniaZapisu(
       texty.push(`Prekrýva sa so zápisom ${cas(iny.od)}–${cas(iny.do)} (${nazvy}).`);
     }
   }
-  for (const blok of zapis.bloky) {
-    for (const cinnost of blok.cinnosti) {
-      const definicia = cinnosti.find((polozka) => polozka.id === cinnost.cinnostId);
-      if (definicia?.mnozstvo && (cinnost.mnozstvo == null || cinnost.mnozstvo <= 0)) {
-        texty.push(`${definicia.nazov}: chýba množstvo.`);
-      }
-    }
-  }
   if (problemy.some((problem) => problem.zapisId === zapis.id)) {
     texty.push("Motohodiny klesli. Skontrolujte zápis stroja.");
   }
@@ -173,8 +174,13 @@ function prazdnyVysledok(zakazka: Zakazka): VysledokZakazky {
     mzdovyNaklad: 0,
     materialNakup: 0,
     materialPredaj: 0,
+    dokladyNakup: 0,
+    dokladyPredaj: 0,
+    odpadNakup: 0,
+    odpadPredaj: 0,
     strojeMH: 0,
     strojeNaklad: 0,
+    strojeTrzba: 0,
     trzba: 0,
     zisk: 0,
     naivnyZisk: 0,
@@ -215,7 +221,7 @@ function pridajHodinyOsoby(
   osoba.hodinyRezia += hodinyRezia;
   osoba.hrubaPraca += hrubaPraca;
   osoba.hrubaRezia += hrubaRezia;
-  osoba.mzdovyNaklad += (hrubaPraca + hrubaRezia) * zamestnanec.koeficientOdvodov;
+  osoba.mzdovyNaklad += (hodinyPraca + hodinyRezia) * nakladNaHodinu(zamestnanec);
   if (fakturovatPracu) {
     osoba.trzbaPraca += hodinyPraca * zamestnanec.fakturacnaSadzba;
   }
@@ -228,10 +234,14 @@ export function vypocitajZakazky(
   materialKatalog: MaterialPolozka[],
   stroje: StrojDef[],
   obdobie: ObdobieZakazky = "cela",
+  doklady: Doklad[] = [],
+  odpadKatalog: OdpadSadzba[] = [],
 ): VysledokZakazky[] {
   const ludia = new Map(zamestnanci.map((osoba) => [osoba.id, osoba]));
   const katalog = new Map(materialKatalog.map((polozka) => [polozka.id, polozka]));
-  const sadzbaStroja = stroje[0]?.nakladNaMH ?? 18;
+  const odpadMapa = new Map(odpadKatalog.map((polozka) => [polozka.id, polozka]));
+  const strojeMapa = new Map(stroje.map((polozka) => [polozka.id, polozka]));
+  const sadzbaStroja = stroje.find((polozka) => polozka.id === "avant")?.nakladovaSadzba ?? stroje[0]?.nakladNaMH ?? 18;
   const vysledky = new Map(zakazky.map((zakazka) => [zakazka.id, prazdnyVysledok(zakazka)]));
   const vybrane = obdobie === "jul" ? zapisy.filter((zapis) => jeVJuli(zapis.datum)) : zapisy;
 
@@ -280,9 +290,31 @@ export function vypocitajZakazky(
       }
       for (const stroj of blok.stroje) {
         if (stroj.mhDo > stroj.mhOd) {
-          vysledok.strojeMH += stroj.mhDo - stroj.mhOd;
+          const hodiny = stroj.mhDo - stroj.mhOd;
+          vysledok.strojeMH += hodiny;
+          const definicia = strojeMapa.get(stroj.strojId);
+          vysledok.strojeTrzba += hodiny * (definicia?.fakturacnaSadzba ?? 35);
         }
       }
+      for (const polozka of blok.odpad ?? []) {
+        const definicia = odpadMapa.get(polozka.odpadId);
+        if (!definicia) continue;
+        vysledok.odpadNakup += polozka.mnozstvo * definicia.nakup;
+        vysledok.odpadPredaj += polozka.mnozstvo * definicia.predaj;
+      }
+    }
+  }
+
+  for (const doklad of doklady) {
+    if (doklad.suma == null || doklad.stav === "caka_na_precitanie") continue;
+    if (obdobie === "jul" && !jeVJuli(doklad.datum)) continue;
+    for (const podiel of doklad.rozdelenie) {
+      const vysledok = vysledky.get(podiel.zakazkaId);
+      const zakazkaPolozka = zakazky.find((polozka) => polozka.id === podiel.zakazkaId);
+      if (!vysledok || !zakazkaPolozka) continue;
+      const prirazka = zakazkaPolozka.prirazkaDokladov / 100;
+      vysledok.dokladyNakup += podiel.suma;
+      vysledok.dokladyPredaj += podiel.suma * (1 + prirazka);
     }
   }
 
@@ -323,9 +355,21 @@ export function vypocitajZakazky(
     vysledok.materialPredaj = zaokruhli(vysledok.materialPredaj + materialZapisov.predaj);
     vysledok.strojeMH = zaokruhli(vysledok.strojeMH, 2);
     vysledok.strojeNaklad = nakladStroja(vysledok.strojeMH, sadzbaStroja);
-    vysledok.trzba = trzbaZakazky(zakazka, vysledok);
+    vysledok.strojeTrzba = zaokruhli(vysledok.strojeTrzba);
+    vysledok.dokladyNakup = zaokruhli(vysledok.dokladyNakup);
+    vysledok.dokladyPredaj = zaokruhli(vysledok.dokladyPredaj);
+    vysledok.odpadNakup = zaokruhli(vysledok.odpadNakup);
+    vysledok.odpadPredaj = zaokruhli(vysledok.odpadPredaj);
+    const trzbaZaklad = trzbaZakazky(zakazka, vysledok);
+    const trzbaStrojov = zakazka.uctovatStroje ? vysledok.strojeTrzba : 0;
+    vysledok.trzba = zaokruhli(trzbaZaklad + vysledok.dokladyPredaj + vysledok.odpadPredaj + trzbaStrojov);
     vysledok.zisk = zaokruhli(
-      vysledok.trzba - vysledok.mzdovyNaklad - vysledok.materialNakup - vysledok.strojeNaklad,
+      vysledok.trzba -
+        vysledok.mzdovyNaklad -
+        vysledok.materialNakup -
+        vysledok.dokladyNakup -
+        vysledok.odpadNakup -
+        vysledok.strojeNaklad,
     );
     vysledok.naivnyZisk = zaokruhli(vysledok.trzba - vysledok.hrubaMzdaPraca - vysledok.materialNakup);
     vysledok.percentoPlanu = zakazka.planovaneHodiny
@@ -400,8 +444,12 @@ export function vypocitajVyplaty(zamestnanci: Zamestnanec[], zapisy: DennyZapis[
       hodiny,
       hrubaMzda: hrubaMzda(hodiny, zamestnanec.hodinovaMzda),
       dni: new Set(schvalene.map((den) => den.datum)).size,
-      caka: dniRozpis.some((den) => den.stav === "na_kontrolu"),
+      caka: dniRozpis.some((den) => den.stav !== "schvalene"),
       dniRozpis,
+      sposob: zamestnanec.odmena.sposob,
+      obdobie: zamestnanec.odmena.obdobie,
+      stavVyplaty: dniRozpis.some((den) => den.stav !== "schvalene") ? "caka" : "skontrolovane",
+      poznamka: "",
     };
   });
 }
@@ -413,15 +461,20 @@ export function ziskZaJul(
   zamestnanci: Zamestnanec[],
   materialKatalog: MaterialPolozka[],
   strojeZoznam: StrojDef[],
+  doklady: Doklad[] = [],
+  odpadKatalog: OdpadSadzba[] = [],
 ): { trzba: number; naklad: number; zisk: number; mzdovyNaklad: number; materialNakup: number; strojeNaklad: number } {
   const ludia = new Map(zamestnanci.map((osoba) => [osoba.id, osoba]));
   const katalog = new Map(materialKatalog.map((polozka) => [polozka.id, polozka]));
+  const odpadMapa = new Map(odpadKatalog.map((polozka) => [polozka.id, polozka]));
   const zakazkyMap = new Map(zakazkyZoznam.map((polozka) => [polozka.id, polozka]));
-  const sadzbaStroja = strojeZoznam[0]?.nakladNaMH ?? 18;
+  const sadzbaStroja = strojeZoznam.find((polozka) => polozka.id === "avant")?.nakladovaSadzba ?? strojeZoznam[0]?.nakladNaMH ?? 18;
   let trzba = 0;
   let mzdovy = 0;
   let materialNakup = 0;
   let strojeSpolu = 0;
+  let odpadNakup = 0;
+  let odpadPredaj = 0;
 
   for (const zapis of zapisy) {
     if (!jeVJuli(zapis.datum) || zapis.stav !== "schvalene" || !zapis.do) continue;
@@ -433,8 +486,7 @@ export function ziskZaJul(
       for (const id of zapis.ludia) {
         const osoba = ludia.get(id);
         if (!osoba) continue;
-        const hruba = (pracaH + reziaH) * osoba.hodinovaMzda;
-        mzdovy += hruba * osoba.koeficientOdvodov;
+        mzdovy += (pracaH + reziaH) * nakladNaHodinu(osoba);
         trzba += pracaH * osoba.fakturacnaSadzba;
       }
       for (const polozka of blok.material) {
@@ -445,15 +497,40 @@ export function ziskZaJul(
         if (!zakazkaPolozka.materialVCene) trzba += ceny.predaj;
       }
       for (const stroj of blok.stroje) {
-        if (stroj.mhDo > stroj.mhOd) strojeSpolu += stroj.mhDo - stroj.mhOd;
+        if (stroj.mhDo > stroj.mhOd) {
+          const hodiny = stroj.mhDo - stroj.mhOd;
+          strojeSpolu += hodiny;
+          if (zakazkaPolozka.uctovatStroje) {
+            const definicia = strojeZoznam.find((polozka) => polozka.id === stroj.strojId);
+            trzba += hodiny * (definicia?.fakturacnaSadzba ?? 35);
+          }
+        }
       }
+      for (const polozka of blok.odpad ?? []) {
+        const definicia = odpadMapa.get(polozka.odpadId);
+        if (!definicia) continue;
+        odpadNakup += polozka.mnozstvo * definicia.nakup;
+        odpadPredaj += polozka.mnozstvo * definicia.predaj;
+      }
+    }
+  }
+
+  let dokladyNakup = 0;
+  let dokladyPredaj = 0;
+  for (const doklad of doklady) {
+    if (doklad.suma == null || !jeVJuli(doklad.datum)) continue;
+    for (const podiel of doklad.rozdelenie) {
+      const zakazkaPolozka = zakazkyMap.get(podiel.zakazkaId);
+      if (!zakazkaPolozka) continue;
+      dokladyNakup += podiel.suma;
+      dokladyPredaj += podiel.suma * (1 + zakazkaPolozka.prirazkaDokladov / 100);
     }
   }
 
   const strojeNaklad = nakladStroja(strojeSpolu, sadzbaStroja);
   const mzdovyNakladSpolu = zaokruhli(mzdovy);
-  const materialSpolu = zaokruhli(materialNakup);
-  const trzbaSpolu = zaokruhli(trzba);
+  const materialSpolu = zaokruhli(materialNakup + odpadNakup + dokladyNakup);
+  const trzbaSpolu = zaokruhli(trzba + odpadPredaj + dokladyPredaj);
   const naklad = zaokruhli(mzdovyNakladSpolu + materialSpolu + strojeNaklad);
   return {
     trzba: trzbaSpolu,
@@ -465,8 +542,23 @@ export function ziskZaJul(
   };
 }
 
-export function vypocitajNormy(zaklad: NormaZaklad[]): NormaVysledok[] {
-  return zaklad.map((norma) => {
+export function vypocitajNormy(zaklad: NormaZaklad[], zapisy: DennyZapis[] = []): NormaVysledok[] {
+  const doplnene = zaklad.map((norma) => ({ ...norma }));
+  for (const zapis of zapisy) {
+    if (zapis.stav !== "schvalene" || zapis.id.startsWith("z-0")) continue;
+    for (const blok of zapis.bloky) {
+      if (blokJeBezRozpisu(blok)) continue;
+      for (const cinnost of blok.cinnosti) {
+        if (cinnost.mnozstvo == null || cinnost.mnozstvo <= 0) continue;
+        const norma = doplnene.find((polozka) => polozka.cinnostId === cinnost.cinnostId);
+        if (!norma) continue;
+        norma.sucetHodin += cinnost.minuty / 60;
+        norma.sucetMnozstva += cinnost.mnozstvo;
+        norma.pocetMerani += 1;
+      }
+    }
+  }
+  return doplnene.map((norma) => {
     const naJednotku = normaHodinyNaJednotku(norma.sucetHodin, norma.sucetMnozstva);
     const normaHodiny = zaokruhli(naJednotku * norma.zaklad, 4);
     const rozdiel = norma.povodnyOdhadHodin
@@ -626,7 +718,7 @@ export function fakturaZakazky(
 
   const zaklad = zaokruhli(riadky.reduce((suma, riadok) => suma + riadok.spolu, 0));
   const dph = zaokruhli(zaklad * DPH);
-  return { zakazkaId: zakazka.id, riadky, zaklad, dph, spolu: zaokruhli(zaklad + dph) };
+  return { zakazkaId: zakazka.id, riadky, zaklad, dph, spolu: zaokruhli(zaklad + dph), obdobia: [], fotky: [], doklady: [] };
 }
 
 export function upravCasZapisu(zapis: DennyZapis, od: string, koniec: string): DennyZapis {

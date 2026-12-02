@@ -1,15 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { InfoTip } from "@/components/InfoTip";
+import { NahladFotky, Zvacsenina } from "@/components/NahladFotky";
+import { Button } from "@/components/ui/button";
 import { TypStitok, Zisk } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { cinnosti, material, zakazky, zamestnanec, zobrazAdresu } from "@/data/demo";
+import { cinnosti, klucObdobia, noveId, obdobiaZakazky, obdobieIdPreDatum, zamestnanec, zobrazAdresu } from "@/lib/data";
 import { cas, datum, eur, eurZnak, hodinyAMinuty, hodinyTabulka, mh, mnozstvoText, obdobieZakazky } from "@/lib/format";
-import { blokMinuty, vzorecTrzby, vzorecZisku } from "@/lib/vypocty";
+import { zostavFakturu } from "@/lib/faktura";
+import type { Zakazka } from "@/lib/types";
+import { blokMinuty, hodinyZMinut, vzorecTrzby, vzorecZisku } from "@/lib/vypocty";
 
 export function ZakazkaDetail({ id }: { id: string }) {
-  const { zapisy, firma } = useDemo();
+  const { zapisy, firma, zakazky, material } = useDemo();
+  const [filterCast, setFilterCast] = useState("vsetky");
+  const [filterObdobie, setFilterObdobie] = useState("vsetky");
+  const [novaCast, setNovaCast] = useState("");
+  const [zvacsena, setZvacsena] = useState<string | null>(null);
   const { vysledky } = useVypocty();
   const zakazka = zakazky.find((polozka) => polozka.id === id);
   const vysledok = vysledky.find((polozka) => polozka.zakazkaId === id);
@@ -57,6 +66,22 @@ export function ZakazkaDetail({ id }: { id: string }) {
           <Zisk suma={vysledok.zisk} className="block text-3xl" />
         </div>
       </div>
+
+      <NastavenieZakazky
+        zakazkaId={zakazka.id}
+        novaCast={novaCast}
+        setNovaCast={setNovaCast}
+      />
+      <ObdobiaKarty zakazkaId={zakazka.id} />
+      <FotkyZakazky
+        zakazkaId={zakazka.id}
+        filterCast={filterCast}
+        filterObdobie={filterObdobie}
+        setFilterCast={setFilterCast}
+        setFilterObdobie={setFilterObdobie}
+        onFotka={setZvacsena}
+      />
+      {zvacsena ? <Zvacsenina id={zvacsena} popis="Fotka zo zákazky" onZavri={() => setZvacsena(null)} /> : null}
 
       {zakazka.id === "kovac" ? (
         <section className="rounded-2xl bg-red-50 p-5 ring-1 ring-red-100">
@@ -170,5 +195,178 @@ export function ZakazkaDetail({ id }: { id: string }) {
         </ol>
       </section>
     </div>
+  );
+}
+
+function NastavenieZakazky({
+  zakazkaId,
+  novaCast,
+  setNovaCast,
+}: {
+  zakazkaId: string;
+  novaCast: string;
+  setNovaCast: (hodnota: string) => void;
+}) {
+  const demo = useDemo();
+  const zakazka = demo.zakazky.find((polozka) => polozka.id === zakazkaId);
+  if (!zakazka) return null;
+  function uloz(dalsia: Partial<Zakazka>) {
+    demo.ulozZakazku({ ...zakazka!, ...dalsia });
+  }
+  return (
+    <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+      <h2 className="font-semibold">Nastavenie zákazky</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-semibold">Vyúčtovanie
+          <select value={zakazka.vyuctovanie} onChange={(event) => uloz({ vyuctovanie: event.target.value as Zakazka["vyuctovanie"] })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200">
+            <option value="mesacne">Mesačne</option>
+            <option value="stvrtrocne">Štvrťročne</option>
+            <option value="po_dokonceni">Po dokončení</option>
+          </select>
+        </label>
+        <label className="text-sm font-semibold">Prirážka na doklady %
+          <input type="number" min="0" step="1" value={zakazka.prirazkaDokladov} onChange={(event) => uloz({ prirazkaDokladov: Number(event.target.value) })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+          <input type="checkbox" checked={zakazka.uctovatStroje} onChange={(event) => uloz({ uctovatStroje: event.target.checked })} />
+          Účtovať stroje zákazníkovi
+        </label>
+      </div>
+      <div className="mt-4">
+        <p className="text-sm font-semibold">Časti</p>
+        <ul className="mt-2 text-sm">
+          {zakazka.casti.map((cast) => <li key={cast.id}>{cast.nazov}</li>)}
+        </ul>
+        <div className="mt-2 flex gap-2">
+          <input value={novaCast} onChange={(event) => setNovaCast(event.target.value)} placeholder="Nová časť" className="h-11 flex-1 rounded-xl px-3 ring-1 ring-stone-200 outline-none" />
+          <Button
+            type="button"
+            onClick={() => {
+              if (!novaCast.trim()) return;
+              uloz({ casti: [...zakazka.casti, { id: noveId("cast"), nazov: novaCast.trim() }] });
+              setNovaCast("");
+            }}
+          >
+            Pridať časť
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ObdobiaKarty({ zakazkaId }: { zakazkaId: string }) {
+  const demo = useDemo();
+  const zakazka = demo.zakazky.find((polozka) => polozka.id === zakazkaId);
+  if (!zakazka) return null;
+  const datumy = demo.zapisy.filter((zapis) => zapis.bloky.some((blok) => blok.zakazkaId === zakazkaId)).map((zapis) => zapis.datum);
+  const obdobia = obdobiaZakazky(zakazka, datumy);
+  return (
+    <section className="space-y-3">
+      <h2 className="font-semibold">Obdobia</h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        {obdobia.map((obdobie) => {
+          const bloky = demo.zapisy.flatMap((zapis) =>
+            zapis.bloky
+              .filter((blok) => blok.zakazkaId === zakazkaId && obdobieIdPreDatum(zakazka.vyuctovanie, zapis.datum) === obdobie.id)
+              .map((blok) => ({ blok, zapis })),
+          );
+          const hodiny = bloky.reduce((suma, { blok }) => suma + hodinyZMinut(blokMinuty(blok)), 0);
+          const materialKusov = bloky.reduce((suma, { blok }) => suma + blok.material.reduce((riadky, polozka) => riadky + polozka.mnozstvo, 0), 0);
+          const doklady = demo.doklady.filter((doklad) => doklad.rozdelenie.some((podiel) => podiel.zakazkaId === zakazkaId) && obdobieIdPreDatum(zakazka.vyuctovanie, doklad.datum) === obdobie.id);
+          const odpad = bloky.reduce((suma, { blok }) => suma + (blok.odpad ?? []).reduce((riadky, polozka) => riadky + polozka.mnozstvo, 0), 0);
+          const stroje = bloky.reduce((suma, { blok }) => suma + blok.stroje.reduce((mhSuma, stroj) => suma + Math.max(0, stroj.mhDo - stroj.mhOd), 0), 0);
+          const faktura = zostavFakturu({
+            zakazka,
+            zapisy: demo.zapisy,
+            obdobia: [obdobie.id],
+            zamestnanci: demo.zamestnanci,
+            material: demo.material,
+            odpad: demo.odpad,
+            stroje: demo.stroje,
+            specificke: demo.specificke,
+            doklady: demo.doklady,
+            pracaSpolu: true,
+          });
+          const vyuctovane = demo.vyuctovaneObdobia.includes(klucObdobia(zakazkaId, obdobie.id)) || demo.vyuctovane.includes(zakazkaId);
+          return (
+            <article key={obdobie.id} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-emerald-950/5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold">{zakazka.nazovKratky} – {obdobie.nazov}</h3>
+                <span className={vyuctovane ? "text-emerald-700" : "text-stone-500"}>{vyuctovane ? "Vyúčtované" : "Otvorené"}</span>
+              </div>
+              <p className="mt-2 text-sm text-stone-600">Hodiny {hodinyTabulka(hodiny)} · materiál {materialKusov} · doklady {doklady.length} · odpad {odpad} · stroje {mh(stroje)}</p>
+              <p className="mt-1 font-semibold">Suma {eur(faktura.zaklad)}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function FotkyZakazky({
+  zakazkaId,
+  filterCast,
+  filterObdobie,
+  setFilterCast,
+  setFilterObdobie,
+  onFotka,
+}: {
+  zakazkaId: string;
+  filterCast: string;
+  filterObdobie: string;
+  setFilterCast: (hodnota: string) => void;
+  setFilterObdobie: (hodnota: string) => void;
+  onFotka: (id: string) => void;
+}) {
+  const demo = useDemo();
+  const zakazka = demo.zakazky.find((polozka) => polozka.id === zakazkaId);
+  if (!zakazka) return null;
+  const fotky = demo.zapisy.flatMap((zapis) =>
+    zapis.bloky.flatMap((blok) => {
+      if (blok.zakazkaId !== zakazkaId) return [];
+      const obdobie = obdobieIdPreDatum(zakazka.vyuctovanie, zapis.datum);
+      if (filterObdobie !== "vsetky" && obdobie !== filterObdobie) return [];
+      if (filterCast !== "vsetky" && (blok.castId ?? "hlavna") !== filterCast) return [];
+      return (blok.fotky ?? []).map((fotka) => ({ fotka, datum: zapis.datum }));
+    }),
+  );
+  const datumy = demo.zapisy.filter((zapis) => zapis.bloky.some((blok) => blok.zakazkaId === zakazkaId)).map((zapis) => zapis.datum);
+  return (
+    <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
+      <h2 className="font-semibold">Fotky</h2>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <select value={filterCast} onChange={(event) => setFilterCast(event.target.value)} className="h-10 rounded-xl px-2 ring-1 ring-stone-200">
+          <option value="vsetky">Všetky časti</option>
+          {zakazka.casti.map((cast) => <option key={cast.id} value={cast.id}>{cast.nazov}</option>)}
+        </select>
+        <select value={filterObdobie} onChange={(event) => setFilterObdobie(event.target.value)} className="h-10 rounded-xl px-2 ring-1 ring-stone-200">
+          <option value="vsetky">Všetky obdobia</option>
+          {obdobiaZakazky(zakazka, datumy).map((obdobie) => <option key={obdobie.id} value={obdobie.id}>{obdobie.nazov}</option>)}
+        </select>
+      </div>
+      {fotky.length ? (
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {fotky.map(({ fotka, datum: denFotky }) => (
+            <button key={fotka.id} type="button" onClick={() => onFotka(fotka.id)} className="text-left">
+              <NahladFotky id={fotka.id} alt={fotka.popis || "Fotka"} className="aspect-square w-full rounded-xl object-cover" />
+              <span className="mt-1 block text-xs text-stone-500">{datum(denFotky)} {fotka.popis}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-stone-500">Zatiaľ bez fotiek.</p>
+      )}
+      <h3 className="mt-5 font-semibold">Doklady</h3>
+      <ul className="mt-2 text-sm">
+        {demo.doklady.filter((doklad) => doklad.rozdelenie.some((podiel) => podiel.zakazkaId === zakazkaId)).map((doklad) => (
+          <li key={doklad.id} className="flex justify-between py-1">
+            <span>{doklad.obchod || "Doklad"} · {datum(doklad.datum)} {doklad.poznamka}</span>
+            <span>{doklad.suma == null ? "—" : eur(doklad.suma)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
