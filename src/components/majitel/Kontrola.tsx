@@ -5,11 +5,10 @@ import { NahladFotky, Zvacsenina } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
 import { cinnosti, menoLudi, zakazka, zamestnanec } from "@/lib/data";
-import { cas, datum, denVTyzdniVelky, minutyAkoText, mnozstvoText, textCakajucichDni } from "@/lib/format";
+import { cas, datum, denVTyzdniVelky, eur, minutyAkoText, mnozstvoText, textCakajucichDni } from "@/lib/format";
 import { slovoZapisal } from "@/lib/popisy";
 import type { DennyZapis } from "@/lib/types";
-import { blokJeBezRozpisu, blokMinuty, hodinyZMinut, minutyCasu, prekryvajuSa, trvanieMinuty, upozorneniaZapisu, strojProblemy } from "@/lib/vypocty";
-
+import { blokJeBezRozpisu, blokMinuty, hodinyZMinut, minutyCasu, prekryvajuSa, sadzbaOdpadu, trvanieMinuty, upozorneniaZapisu, strojProblemy } from "@/lib/vypocty";
 export function Kontrola() {
   const demo = useDemo();
   const problemy = strojProblemy(demo.zapisy);
@@ -83,7 +82,14 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
   const meno = (id: string) => zamestnanec(id)?.meno ?? id;
   const nazov = (id: string) => zakazka(id)?.nazovKratky ?? id;
   const [fotka, setFotka] = useState<string | null>(null);
-  const texty = upozorneniaZapisu(zapis, demo.zapisy, cinnosti, problemy, nazov);
+  const texty = [
+    ...upozorneniaZapisu(zapis, demo.zapisy, cinnosti, problemy, nazov),
+    ...zapis.bloky.flatMap((blok) =>
+      (blok.odpad ?? [])
+        .filter((polozka) => !sadzbaOdpadu(demo.odpad, polozka.odpadId, polozka.jednotka))
+        .map(() => "Odvoz odpadu nemá cenu pre zvolenú jednotku. Skontrolujte knižnicu."),
+    ),
+  ];
   const bezRozpisu = zapis.bloky.some((blok) => blokJeBezRozpisu(blok));
   const iny = demo.zapisy.find((polozka) => polozka.id !== zapis.id && prekryvajuSa({ ...zapis, do: zapis.do ?? koniec }, polozka));
 
@@ -114,7 +120,11 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
         <li><span className="text-stone-500">{cas(zapis.od)}</span> začiatok{zapis.prestavkaMin ? `, prestávka ${minutyAkoText(zapis.prestavkaMin)}` : ""}</li>
         {zapis.bloky.map((blok, index) => (
           <li key={`${blok.zakazkaId}-${index}`}>
-            <p className="font-semibold">{zakazka(blok.zakazkaId)?.nazov}</p>
+            <p className="font-semibold">
+              {zakazka(blok.zakazkaId)?.nazov}
+              {" · "}
+              {zakazka(blok.zakazkaId)?.casti.find((cast) => cast.id === (blok.castId ?? "hlavna"))?.nazov ?? "Hlavná práca"}
+            </p>
             <p className="text-stone-600">
               {blok.cinnosti.map((cinnost) => {
                 const definicia = cinnosti.find((polozka) => polozka.id === cinnost.cinnostId);
@@ -134,6 +144,39 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
                 }).join(", ")}
               </p>
             ) : null}
+            {(blok.odpad ?? []).length ? (
+              <p className="text-stone-500">
+                Odvoz: {(blok.odpad ?? []).map((polozka) => {
+                  const definicia = demo.odpad.find((riadok) => riadok.id === polozka.odpadId);
+                  const jednotka = polozka.jednotka ?? definicia?.jednotka;
+                  const nazovJednotky = jednotka === "m3" ? "m³" : jednotka === "vlecka" ? "vlečka" : jednotka === "bigbag" ? "big bag" : jednotka;
+                  return `${definicia?.nazov ?? "Odpad"} ${polozka.mnozstvo.toLocaleString("sk-SK")} ${nazovJednotky ?? ""}`;
+                }).join(", ")}
+              </p>
+            ) : null}
+            {blok.stroje.length ? (
+              <p className="text-stone-500">
+                Stroje: {blok.stroje.map((stroj) => `${demo.stroje.find((riadok) => riadok.id === stroj.strojId)?.nazov ?? "Stroj"} ${stroj.mhDo - stroj.mhOd} MH`).join(", ")}
+              </p>
+            ) : null}
+            {(blok.specificke ?? []).length ? (
+              <p className="text-stone-500">
+                Špecifické práce: {(blok.specificke ?? []).map((polozka) => {
+                  const definicia = demo.specificke.find((riadok) => riadok.id === polozka.pracaId);
+                  return `${definicia?.nazov ?? "Práca"} ${polozka.mnozstvo} ${definicia?.jednotka ?? ""}`;
+                }).join(", ")}
+              </p>
+            ) : null}
+            {demo.doklady.filter((doklad) => doklad.datum === zapis.datum && doklad.rozdelenie.some((podiel) => podiel.zakazkaId === blok.zakazkaId) && (doklad.pridal === zapis.zapisal || zapis.ludia.includes(doklad.pridal))).map((doklad) => (
+              <div key={doklad.id} className="mt-2 flex items-center gap-2">
+                {doklad.fotkaId ? (
+                  <button type="button" onClick={() => setFotka(doklad.fotkaId)}>
+                    <NahladFotky id={doklad.fotkaId} alt={doklad.obchod || "Doklad"} className="h-16 w-16 rounded-lg object-cover" />
+                  </button>
+                ) : null}
+                <span>{doklad.obchod || "Doklad"} {doklad.suma == null ? "" : eur(doklad.suma)}</span>
+              </div>
+            ))}
             {(blok.fotky ?? []).length ? (
               <div className="mt-2 flex gap-2">
                 {blok.fotky?.map((fotkaZaznam) => (

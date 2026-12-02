@@ -88,6 +88,7 @@ export function Vyplaty() {
                   <td className="px-4 py-3 font-semibold tabular-nums">
                     {riadok.poznamka === "vypláca sa mesačne" ? "—" : eur(riadok.hrubaMzda)}
                     {riadok.poznamka ? <span className="mt-0.5 block text-xs font-normal text-stone-500">{riadok.poznamka}</span> : null}
+                    {riadok.odhadMesiaca != null ? <span className="mt-0.5 block text-xs font-normal text-stone-500">Odhad za celý mesiac: {eur(riadok.odhadMesiaca)}</span> : null}
                   </td>
                   <td className="px-4 py-3">{stavy[riadok.stavVyplaty]}</td>
                 </tr>

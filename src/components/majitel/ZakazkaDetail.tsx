@@ -11,7 +11,7 @@ import { cinnosti, klucObdobia, noveId, obdobiaZakazky, obdobieIdPreDatum, zames
 import { cas, datum, eur, eurZnak, hodinyAMinuty, hodinyTabulka, mh, mnozstvoText, obdobieZakazky } from "@/lib/format";
 import { zostavFakturu } from "@/lib/faktura";
 import type { Zakazka } from "@/lib/types";
-import { blokMinuty, hodinyZMinut, vzorecTrzby, vzorecZisku } from "@/lib/vypocty";
+import { blokMinuty, hodinyZMinut, sadzbaOdpadu, vzorecTrzby, vzorecZisku } from "@/lib/vypocty";
 
 export function ZakazkaDetail({ id }: { id: string }) {
   const { zapisy, firma, zakazky, material } = useDemo();
@@ -44,6 +44,11 @@ export function ZakazkaDetail({ id }: { id: string }) {
     { nazov: "Hrubé mzdy za réžiu", suma: -vysledok.hrubaMzdaRezia, text: "Cesta, dovoz materiálu, nakladanie a prestoj. Zákazníkovi sa neúčtuje, do nákladu áno." },
     { nazov: "Odvody zamestnávateľa", suma: -odvody, text: "Hrubá mzda × (koeficient − 1). TPP 1,35, brigáda 1,10. Overte s účtovníčkou." },
     { nazov: "Materiál v nákupnej cene", suma: -vysledok.materialNakup, text: "Do zisku ide nákup, nie predajná cena." },
+    { nazov: "Nákupy podľa dokladov", suma: -vysledok.dokladyNakup, text: "Suma dokladov bez prirážky. Prirážka ostáva v tržbe." },
+    { nazov: "Odvoz odpadu (náklad)", suma: -vysledok.odpadNakup, text: "Nákupná cena odvozu z knižnice." },
+    ...(vysledok.specifickeNaklad
+      ? [{ nazov: "Špecifické práce (náklad)", suma: -vysledok.specifickeNaklad, text: "Náklad špecifických prác, ak ho knižnica má." }]
+      : []),
     { nazov: "Stroje", suma: -vysledok.strojeNaklad, text: `${mh(vysledok.strojeMH)} × 18 €. Nafta a servis.` },
   ];
 
@@ -271,10 +276,17 @@ function ObdobiaKarty({ zakazkaId }: { zakazkaId: string }) {
               .filter((blok) => blok.zakazkaId === zakazkaId && obdobieIdPreDatum(zakazka.vyuctovanie, zapis.datum) === obdobie.id)
               .map((blok) => ({ blok, zapis })),
           );
-          const hodiny = bloky.reduce((suma, { blok }) => suma + hodinyZMinut(blokMinuty(blok)), 0);
-          const materialKusov = bloky.reduce((suma, { blok }) => suma + blok.material.reduce((riadky, polozka) => riadky + polozka.mnozstvo, 0), 0);
+          const hodiny = bloky.reduce((suma, { blok, zapis }) => suma + hodinyZMinut(blokMinuty(blok)) * zapis.ludia.length, 0);
+          const materialEur = bloky.reduce((suma, { blok }) => suma + blok.material.reduce((riadky, polozka) => {
+            const katalog = demo.material.find((riadok) => riadok.id === polozka.polozkaId);
+            return riadky + polozka.mnozstvo * (katalog?.predaj ?? 0);
+          }, 0), 0);
           const doklady = demo.doklady.filter((doklad) => doklad.rozdelenie.some((podiel) => podiel.zakazkaId === zakazkaId) && obdobieIdPreDatum(zakazka.vyuctovanie, doklad.datum) === obdobie.id);
-          const odpad = bloky.reduce((suma, { blok }) => suma + (blok.odpad ?? []).reduce((riadky, polozka) => riadky + polozka.mnozstvo, 0), 0);
+          const dokladyEur = doklady.reduce((suma, doklad) => suma + doklad.rozdelenie.filter((podiel) => podiel.zakazkaId === zakazkaId).reduce((riadky, podiel) => riadky + podiel.suma, 0), 0);
+          const odpadEur = bloky.reduce((suma, { blok }) => suma + (blok.odpad ?? []).reduce((riadky, polozka) => {
+            const definicia = sadzbaOdpadu(demo.odpad, polozka.odpadId, polozka.jednotka);
+            return riadky + polozka.mnozstvo * (definicia?.predaj ?? 0);
+          }, 0), 0);
           const stroje = bloky.reduce((suma, { blok }) => suma + blok.stroje.reduce((mhSuma, stroj) => suma + Math.max(0, stroj.mhDo - stroj.mhOd), 0), 0);
           const faktura = zostavFakturu({
             zakazka,
@@ -295,7 +307,7 @@ function ObdobiaKarty({ zakazkaId }: { zakazkaId: string }) {
                 <h3 className="font-semibold">{zakazka.nazovKratky} – {obdobie.nazov}</h3>
                 <span className={vyuctovane ? "text-emerald-700" : "text-stone-500"}>{vyuctovane ? "Vyúčtované" : "Otvorené"}</span>
               </div>
-              <p className="mt-2 text-sm text-stone-600">Hodiny {hodinyTabulka(hodiny)} · materiál {materialKusov} · doklady {doklady.length} · odpad {odpad} · stroje {mh(stroje)}</p>
+              <p className="mt-2 text-sm text-stone-600">Hodiny {hodinyTabulka(hodiny)} · materiál {eur(materialEur)} · doklady {eur(dokladyEur)} · odpad {eur(odpadEur)} · stroje {mh(stroje)}</p>
               <p className="mt-1 font-semibold">Suma {eur(faktura.zaklad)}</p>
             </article>
           );

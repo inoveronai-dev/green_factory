@@ -21,9 +21,13 @@ export function NahladFotky({
     let zrusene = false;
     let objekt: string | null = null;
     void nacitajFotku(id).then((blob) => {
-      if (!blob || zrusene) return;
-      objekt = URL.createObjectURL(blob);
-      setUrl(objekt);
+      if (zrusene) return;
+      if (blob) {
+        objekt = URL.createObjectURL(blob);
+        setUrl(objekt);
+        return;
+      }
+      if (id.startsWith("demo-")) setUrl(`/demo/${id}.jpg`);
     });
     return () => {
       zrusene = true;

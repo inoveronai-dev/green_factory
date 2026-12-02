@@ -1,5 +1,5 @@
 import { planDnes } from "@/data/demo";
-import type { BlokPrace, FotkaZaznam } from "@/lib/types";
+import type { BlokPrace, FotkaZaznam, JednotkaOdpadu } from "@/lib/types";
 import { DEMO_TERAZ, DNES } from "@/lib/vypocty";
 
 export type KrokZamestnanca =
@@ -28,6 +28,8 @@ export type KrokZamestnanca =
   | "kalendar"
   | "den"
   | "doplnenie"
+  | "doplnenieCas"
+  | "doplnenieUprava"
   | "volno";
 
 export interface Rozpracovane {
@@ -41,7 +43,7 @@ export interface Rozpracovane {
   cinnosti: string[];
   vlastnyText: string;
   material: { polozkaId: string; mnozstvo: number }[];
-  odpad: { odpadId: string; mnozstvo: number }[];
+  odpad: { odpadId: string; mnozstvo: number; jednotka?: JednotkaOdpadu }[];
   fotky: FotkaZaznam[];
   specificke: { pracaId: string; mnozstvo: number }[];
   bezRozpisu: boolean;

@@ -10,6 +10,7 @@ import {
   zakazky,
   zamestnanci,
   zapisyPovodne,
+  ziadostiPovodne,
   zobrazAdresu,
   FAKTURACNA_SADZBA_PONUKY,
   MARZA_PONUKY,
@@ -33,7 +34,7 @@ import type {
 } from "@/lib/types";
 import { dokladyPovodne, odpadPovodny, specifickePovodne } from "@/lib/data/katalogy";
 
-export const ULOZISKO = "dennik-prac-stav-v2";
+export const ULOZISKO = "dennik-prac-stav-v3";
 
 export interface AppStav {
   zapisy: DennyZapis[];
@@ -71,7 +72,7 @@ export function pociatocnyStav(): AppStav {
     odpad: structuredClone(odpadPovodny),
     stroje: structuredClone(stroje),
     specificke: structuredClone(specifickePovodne),
-    ziadosti: [],
+    ziadosti: structuredClone(ziadostiPovodne),
     vyplatyStav: {},
     nastavenia: { maxDniSpat: 14 },
   };

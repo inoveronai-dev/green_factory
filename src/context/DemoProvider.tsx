@@ -132,7 +132,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [nacitane, revizia]);
 
   useEffect(() => {
-    document.title = `Denník prác · ${firma.nazov}`;
+    document.title = "Green Factory – Denník prác";
   }, [firma.nazov]);
 
   useEffect(() => {
@@ -459,13 +459,13 @@ export function useDemo() {
 }
 
 export function useVypocty() {
-  const { zapisy, zakazky, zamestnanci, material, stroje, doklady, odpad, vyplatyStav } = useDemo();
+  const { zapisy, zakazky, zamestnanci, material, stroje, doklady, odpad, specificke, vyplatyStav } = useDemo();
   return useMemo(() => {
-    const vysledky = vypocitajZakazky(zakazky, zapisy, zamestnanci, material, stroje, "cela", doklady, odpad);
+    const vysledky = vypocitajZakazky(zakazky, zapisy, zamestnanci, material, stroje, "cela", doklady, odpad, specificke);
     const vyplaty = vypocitajVyplatyObdobia(zamestnanci, zapisy, rozsahMesiaca(2026, 7), vyplatyStav);
     const normy = vypocitajNormy(normyZaklad, zapisy);
     const problemy = strojProblemy(zapisy);
-    const julovyZisk = ziskZaJul(zakazky, zapisy, zamestnanci, material, stroje, doklady, odpad);
+    const julovyZisk = ziskZaJul(zakazky, zapisy, zamestnanci, material, stroje, doklady, odpad, specificke);
     return { vysledky, vyplaty, normy, problemy, julovyZisk };
-  }, [zapisy, zakazky, zamestnanci, material, stroje, doklady, odpad, vyplatyStav]);
+  }, [zapisy, zakazky, zamestnanci, material, stroje, doklady, odpad, specificke, vyplatyStav]);
 }

@@ -7,7 +7,7 @@ export function DemoFooter() {
   const { reset, firma } = useDemo();
   return (
     <footer className="border-t border-emerald-950/5 px-4 py-6">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+      <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 text-left sm:flex-row sm:items-center">
         <p className="text-sm text-stone-500">
           Ukážkové dáta pre {firma.nazov}, júl 2026. Nič sa neposiela na server.
         </p>

@@ -14,7 +14,9 @@ import type {
   Zakazka,
   Zamestnanec,
 } from "@/lib/types";
-import { DPH, hodinyZMinut, pracaMinuty } from "@/lib/vypocty";
+import { DPH, hodinyZMinut, pracaMinuty, sadzbaOdpadu } from "@/lib/vypocty";
+
+const nazvyJednotiekOdpadu: Record<string, string> = { m3: "m³", t: "t", vlecka: "vlečka", bigbag: "big bag" };
 
 function jeRastlina(kategoria: string) {
   return kategoria.startsWith("rastliny");
@@ -63,14 +65,21 @@ export function zostavFakturu(vstup: {
       const hodinyLudi = new Map<string, number>();
       const material = new Map<string, number>();
       const specificke = new Map<string, number>();
-      const odpad = new Map<string, number>();
+      const odpad = new Map<string, { id: string; jednotka: string; mnozstvo: number }>();
       const stroje = new Map<string, number>();
       for (const { blok, zapis } of relevantne) {
         const hodiny = hodinyZMinut(pracaMinuty(blok));
         for (const id of zapis.ludia) hodinyLudi.set(id, (hodinyLudi.get(id) ?? 0) + hodiny);
         for (const polozka of blok.material) material.set(polozka.polozkaId, (material.get(polozka.polozkaId) ?? 0) + polozka.mnozstvo);
         for (const polozka of blok.specificke ?? []) specificke.set(polozka.pracaId, (specificke.get(polozka.pracaId) ?? 0) + polozka.mnozstvo);
-        for (const polozka of blok.odpad ?? []) odpad.set(polozka.odpadId, (odpad.get(polozka.odpadId) ?? 0) + polozka.mnozstvo);
+        for (const polozka of blok.odpad ?? []) {
+          const definicia = odpadMapa.get(polozka.odpadId);
+          const jednotka = polozka.jednotka ?? definicia?.jednotka ?? "";
+          const kluc = `${polozka.odpadId}:${jednotka}`;
+          const stav = odpad.get(kluc) ?? { id: polozka.odpadId, jednotka, mnozstvo: 0 };
+          stav.mnozstvo += polozka.mnozstvo;
+          odpad.set(kluc, stav);
+        }
         for (const stroj of blok.stroje) {
           if (stroj.mhDo > stroj.mhOd) stroje.set(stroj.strojId, (stroje.get(stroj.strojId) ?? 0) + (stroj.mhDo - stroj.mhOd));
         }
@@ -160,7 +169,7 @@ export function zostavFakturu(vstup: {
             const poznamka = doklad.poznamka ? ` – ${doklad.poznamka}` : "";
             return {
               nazov: `Nákup ${doklad.obchod || "doklad"} ${datum(doklad.datum)}${poznamka}`,
-              mnozstvo: zakazka.prirazkaDokladov ? `prirážka ${zakazka.prirazkaDokladov} %` : "1",
+              mnozstvo: zakazka.prirazkaDokladov ? `prirážka ${zakazka.prirazkaDokladov} %` : "",
               cena: sPrirazkou,
               spolu: sPrirazkou,
               fotkaId: doklad.fotkaId ?? undefined,
@@ -184,14 +193,15 @@ export function zostavFakturu(vstup: {
       }
 
       const odpadRiadky: FakturaRiadok[] = [];
-      for (const [id, mnozstvo] of odpad) {
-        const definicia = odpadMapa.get(id);
-        if (!definicia || mnozstvo <= 0) continue;
+      for (const polozka of odpad.values()) {
+        const definicia = sadzbaOdpadu(vstup.odpad, polozka.id, polozka.jednotka);
+        if (!definicia || polozka.mnozstvo <= 0) continue;
+        const jednotka = nazvyJednotiekOdpadu[polozka.jednotka] ?? polozka.jednotka;
         odpadRiadky.push({
           nazov: definicia.nazov,
-          mnozstvo: `${mnozstvo.toLocaleString("sk-SK")} × ${definicia.predaj.toLocaleString("sk-SK")} €`,
+          mnozstvo: `${polozka.mnozstvo.toLocaleString("sk-SK")} ${jednotka} × ${definicia.predaj.toLocaleString("sk-SK")} €`,
           cena: definicia.predaj,
-          spolu: zaokruhli(mnozstvo * definicia.predaj),
+          spolu: zaokruhli(polozka.mnozstvo * definicia.predaj),
         });
       }
 

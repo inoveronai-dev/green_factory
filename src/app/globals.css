@@ -1,13 +1,37 @@
 @import "tailwindcss";
 
+@theme {
+  --color-emerald-50: #eef6ef;
+  --color-emerald-100: #d7eadb;
+  --color-emerald-200: #b5d8bd;
+  --color-emerald-300: #84c090;
+  --color-emerald-400: #45a35c;
+  --color-emerald-500: #149448;
+  --color-emerald-600: #0a8a3a;
+  --color-emerald-700: #135a2b;
+  --color-emerald-800: #135a2b;
+  --color-emerald-900: #104c25;
+  --color-emerald-950: #0c3a1c;
+  --color-orange-50: #fff6eb;
+  --color-orange-100: #ffe6c4;
+  --color-orange-200: #ffd199;
+  --color-orange-500: #f29222;
+  --color-orange-600: #f29222;
+  --color-orange-700: #c56d0d;
+  --color-orange-800: #9a560f;
+  --color-orange-900: #7a4510;
+  --color-orange-950: #4a2808;
+}
+
 :root {
   color-scheme: light;
   --font-sans: var(--font-app);
+  --lime-akcent: #d2d92b;
 }
 
 body {
   margin: 0;
-  background: #f3f7f4;
+  background: #eef6ef;
   color: #14261c;
   font-family: var(--font-app), "Source Sans 3", sans-serif;
 }
@@ -32,6 +56,10 @@ textarea {
 
 .dennik-pop {
   animation: dennik-pop 0.4s ease-out;
+}
+
+.dnes-pozadie {
+  background: color-mix(in srgb, var(--lime-akcent) 38%, white);
 }
 
 @media print {

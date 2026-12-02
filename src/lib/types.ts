@@ -189,6 +189,7 @@ export interface StrojZapis {
 export interface OdpadZapis {
   odpadId: string;
   mnozstvo: number;
+  jednotka?: JednotkaOdpadu;
 }
 
 export interface SpecifickaPracaZapis {
@@ -334,6 +335,8 @@ export interface VysledokZakazky {
   dokladyPredaj: number;
   odpadNakup: number;
   odpadPredaj: number;
+  specifickePredaj: number;
+  specifickeNaklad: number;
   strojeMH: number;
   strojeNaklad: number;
   strojeTrzba: number;
@@ -368,6 +371,8 @@ export interface Vyplata {
   obdobie: ObdobieVyplaty;
   stavVyplaty: StavVyplaty;
   poznamka: string;
+  /** Odhad mesačnej sumy pri týždennej odmene, vrátane zvyšku mesiaca. */
+  odhadMesiaca?: number;
 }
 
 export interface NormaVysledok extends NormaZaklad {

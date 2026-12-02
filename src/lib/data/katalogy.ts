@@ -40,6 +40,18 @@ export const dokladyPovodne: Doklad[] = [
     stav: "nepriradeny",
     rozdelenie: [],
   },
+  {
+    id: "dok-jana-odpad",
+    fotkaId: "demo-doklad",
+    suma: 36,
+    datum: "2026-07-13",
+    obchod: "Zberný dvor",
+    poznamka: "bioodpad",
+    pridal: "jana",
+    vytvoreny: "2026-07-13T16:40:00.000Z",
+    stav: "priradeny",
+    rozdelenie: [{ zakazkaId: "bartos", castId: "hlavna", suma: 36 }],
+  },
 ];
 
 export const kategorijeMaterialu: { id: import("@/lib/types").KategoriaMaterialu; nazov: string }[] = [

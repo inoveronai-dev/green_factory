@@ -81,6 +81,7 @@ export function CisloKarta({
   ton = "neutral",
   info,
   href,
+  riadky,
 }: {
   nazov: string;
   hodnota: string;
@@ -88,6 +89,7 @@ export function CisloKarta({
   ton?: "neutral" | "ok" | "warn" | "bad";
   info?: string;
   href?: string;
+  riadky?: string[];
 }) {
   const obsah = (
     <div
@@ -113,6 +115,11 @@ export function CisloKarta({
         {hodnota}
       </p>
       {popis ? <p className="mt-1 text-sm text-stone-500">{popis}</p> : null}
+      {riadky?.length ? (
+        <ul className="mt-2 space-y-1 text-sm text-stone-600">
+          {riadky.map((riadok) => <li key={riadok}>{riadok}</li>)}
+        </ul>
+      ) : null}
     </div>
   );
   if (!href) return obsah;

@@ -71,15 +71,18 @@ export function Kalendar() {
           const zapisyDna = filtrovane.filter((zapis) => zapis.datum === iso);
           const volna = demo.volno.filter((zaznam) => iso >= zaznam.od && iso <= zaznam.do);
           return (
-            <div key={iso} className={cn("min-h-24 rounded-xl bg-white p-1 text-left ring-1", iso === "2026-07-14" ? "ring-emerald-600" : "ring-stone-200")}>
+            <div key={iso} className={cn("min-h-24 rounded-xl p-1 text-left ring-1", iso === "2026-07-14" ? "dnes-pozadie ring-emerald-800" : "bg-white ring-stone-200")}>
               <p className="text-xs font-semibold text-stone-500">{rezim === "tyzden" ? denVTyzdniVelky(iso) : ""} {Number(iso.slice(8))}</p>
               {volna.map((zaznam) => (
                 <p key={zaznam.id} className="truncate text-[11px] font-semibold text-orange-700">
-                  {demo.zamestnanci.find((osoba) => osoba.id === zaznam.zamestnanecId)?.meno} voľno
+                  {demo.zamestnanci.find((osoba) => osoba.id === zaznam.zamestnanecId)?.meno}{" "}
+                  {zaznam.typ === "cast_dna" && zaznam.casOd ? `${cas(zaznam.casOd)}–${cas(zaznam.casDo ?? zaznam.casOd)}` : "voľno"}
                 </p>
               ))}
               {zapisyDna.map((zapis) => (
                 <button key={zapis.id} type="button" onClick={() => { setDen(iso); setOsobaId(zapis.ludia[0] ?? null); }} className="mt-1 block w-full truncate rounded-lg bg-emerald-50 px-1 text-left text-[11px] font-semibold text-emerald-900">
+                  {[...new Set(zapis.bloky.map((blok) => zakazka(blok.zakazkaId)?.nazovKratky).filter(Boolean))].join(", ")}
+                  {" · "}
                   {zapis.ludia.map((id) => demo.zamestnanci.find((osoba) => osoba.id === id)?.meno).join(", ")}
                 </button>
               ))}

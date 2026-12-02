@@ -3,6 +3,7 @@ import { cas, zaokruhli } from "@/lib/format";
 import type {
   Doklad,
   OdpadSadzba,
+  SpecifickaPraca,
   BlokPrace,
   CinnostDef,
   DennyZapis,
@@ -62,6 +63,19 @@ export function mzdovyNaklad(hruba: number, koeficient: number): number {
 
 export function nakladStroja(mh: number, nakladNaMH: number): number {
   return zaokruhli(mh * nakladNaMH);
+}
+
+/** Cena odpadu podľa zvolenej jednotky. Ak knižnica jednotku nepozná, vráti null. */
+export function sadzbaOdpadu(katalog: OdpadSadzba[], odpadId: string, jednotka?: string): OdpadSadzba | null {
+  const zaklad = katalog.find((polozka) => polozka.id === odpadId);
+  if (!zaklad) return null;
+  const ciel = jednotka || zaklad.jednotka;
+  if (ciel === zaklad.jednotka) return zaklad;
+  return (
+    katalog.find((polozka) => !polozka.archivovana && polozka.typ === zaklad.typ && polozka.jednotka === ciel) ??
+    katalog.find((polozka) => !polozka.archivovana && polozka.jednotka === ciel) ??
+    null
+  );
 }
 
 export function cenaMaterialu(mnozstvo: number, nakup: number, prirazka: number) {
@@ -178,6 +192,8 @@ function prazdnyVysledok(zakazka: Zakazka): VysledokZakazky {
     dokladyPredaj: 0,
     odpadNakup: 0,
     odpadPredaj: 0,
+    specifickePredaj: 0,
+    specifickeNaklad: 0,
     strojeMH: 0,
     strojeNaklad: 0,
     strojeTrzba: 0,
@@ -236,10 +252,11 @@ export function vypocitajZakazky(
   obdobie: ObdobieZakazky = "cela",
   doklady: Doklad[] = [],
   odpadKatalog: OdpadSadzba[] = [],
+  specifickeKatalog: SpecifickaPraca[] = [],
 ): VysledokZakazky[] {
   const ludia = new Map(zamestnanci.map((osoba) => [osoba.id, osoba]));
   const katalog = new Map(materialKatalog.map((polozka) => [polozka.id, polozka]));
-  const odpadMapa = new Map(odpadKatalog.map((polozka) => [polozka.id, polozka]));
+  const praceMapa = new Map(specifickeKatalog.map((polozka) => [polozka.id, polozka]));
   const strojeMapa = new Map(stroje.map((polozka) => [polozka.id, polozka]));
   const sadzbaStroja = stroje.find((polozka) => polozka.id === "avant")?.nakladovaSadzba ?? stroje[0]?.nakladNaMH ?? 18;
   const vysledky = new Map(zakazky.map((zakazka) => [zakazka.id, prazdnyVysledok(zakazka)]));
@@ -297,10 +314,15 @@ export function vypocitajZakazky(
         }
       }
       for (const polozka of blok.odpad ?? []) {
-        const definicia = odpadMapa.get(polozka.odpadId);
+        const definicia = sadzbaOdpadu(odpadKatalog, polozka.odpadId, polozka.jednotka);
         if (!definicia) continue;
         vysledok.odpadNakup += polozka.mnozstvo * definicia.nakup;
         vysledok.odpadPredaj += polozka.mnozstvo * definicia.predaj;
+      }
+      for (const polozka of blok.specificke ?? []) {
+        const definicia = praceMapa.get(polozka.pracaId);
+        if (!definicia) continue;
+        vysledok.specifickePredaj += polozka.mnozstvo * definicia.cena;
       }
     }
   }
@@ -360,15 +382,18 @@ export function vypocitajZakazky(
     vysledok.dokladyPredaj = zaokruhli(vysledok.dokladyPredaj);
     vysledok.odpadNakup = zaokruhli(vysledok.odpadNakup);
     vysledok.odpadPredaj = zaokruhli(vysledok.odpadPredaj);
+    vysledok.specifickePredaj = zaokruhli(vysledok.specifickePredaj);
+    vysledok.specifickeNaklad = zaokruhli(vysledok.specifickeNaklad);
     const trzbaZaklad = trzbaZakazky(zakazka, vysledok);
     const trzbaStrojov = zakazka.uctovatStroje ? vysledok.strojeTrzba : 0;
-    vysledok.trzba = zaokruhli(trzbaZaklad + vysledok.dokladyPredaj + vysledok.odpadPredaj + trzbaStrojov);
+    vysledok.trzba = zaokruhli(trzbaZaklad + vysledok.dokladyPredaj + vysledok.odpadPredaj + trzbaStrojov + vysledok.specifickePredaj);
     vysledok.zisk = zaokruhli(
       vysledok.trzba -
         vysledok.mzdovyNaklad -
         vysledok.materialNakup -
         vysledok.dokladyNakup -
         vysledok.odpadNakup -
+        vysledok.specifickeNaklad -
         vysledok.strojeNaklad,
     );
     vysledok.naivnyZisk = zaokruhli(vysledok.trzba - vysledok.hrubaMzdaPraca - vysledok.materialNakup);
@@ -463,10 +488,11 @@ export function ziskZaJul(
   strojeZoznam: StrojDef[],
   doklady: Doklad[] = [],
   odpadKatalog: OdpadSadzba[] = [],
+  specifickeKatalog: SpecifickaPraca[] = [],
 ): { trzba: number; naklad: number; zisk: number; mzdovyNaklad: number; materialNakup: number; strojeNaklad: number } {
   const ludia = new Map(zamestnanci.map((osoba) => [osoba.id, osoba]));
   const katalog = new Map(materialKatalog.map((polozka) => [polozka.id, polozka]));
-  const odpadMapa = new Map(odpadKatalog.map((polozka) => [polozka.id, polozka]));
+  const praceMapa = new Map(specifickeKatalog.map((polozka) => [polozka.id, polozka]));
   const zakazkyMap = new Map(zakazkyZoznam.map((polozka) => [polozka.id, polozka]));
   const sadzbaStroja = strojeZoznam.find((polozka) => polozka.id === "avant")?.nakladovaSadzba ?? strojeZoznam[0]?.nakladNaMH ?? 18;
   let trzba = 0;
@@ -507,10 +533,15 @@ export function ziskZaJul(
         }
       }
       for (const polozka of blok.odpad ?? []) {
-        const definicia = odpadMapa.get(polozka.odpadId);
+        const definicia = sadzbaOdpadu(odpadKatalog, polozka.odpadId, polozka.jednotka);
         if (!definicia) continue;
         odpadNakup += polozka.mnozstvo * definicia.nakup;
         odpadPredaj += polozka.mnozstvo * definicia.predaj;
+      }
+      for (const polozka of blok.specificke ?? []) {
+        const definicia = praceMapa.get(polozka.pracaId);
+        if (!definicia) continue;
+        trzba += polozka.mnozstvo * definicia.cena;
       }
     }
   }

@@ -11,6 +11,7 @@ import type {
   StrojDef,
   TerenZaznam,
   Volno,
+  ZiadostOZmenu,
   Zakazka,
   Zamestnanec,
 } from "@/lib/types";
@@ -353,6 +354,7 @@ type CinnostVstup = [string, number, number?];
 
 interface BlokVstup {
   z: string;
+  cast?: string;
   c?: CinnostVstup[];
   ine?: { min: number; nazov: string };
   cesta?: number;
@@ -361,6 +363,9 @@ interface BlokVstup {
   prestoj?: number;
   mat?: [string, number][];
   mh?: [number, number];
+  odpad?: [string, number][];
+  specificke?: [string, number][];
+  fotky?: { id: string; popis: string; kFakture?: boolean }[];
 }
 
 function den(vstup: {
@@ -386,10 +391,15 @@ function den(vstup: {
     ],
     material: (blok.mat ?? []).map(([polozkaId, mnozstvo]) => ({ polozkaId, mnozstvo })),
     stroje: blok.mh ? [{ strojId: "avant", mhOd: blok.mh[0], mhDo: blok.mh[1] }] : [],
-    odpad: [],
-    fotky: [],
-    specificke: [],
-    castId: "hlavna",
+    odpad: (blok.odpad ?? []).map(([odpadId, mnozstvo]) => ({ odpadId, mnozstvo })),
+    fotky: (blok.fotky ?? []).map((fotka) => ({
+      id: fotka.id,
+      popis: fotka.popis,
+      vytvorena: "2026-07-14T08:00:00.000Z",
+      kFakture: fotka.kFakture,
+    })),
+    specificke: (blok.specificke ?? []).map(([pracaId, mnozstvo]) => ({ pracaId, mnozstvo })),
+    castId: blok.cast ?? "hlavna",
     cestaMin: blok.cesta ?? 0,
     dovozMin: blok.dovoz ?? 0,
     nakladanieMin: blok.nakladanie ?? 0,
@@ -424,7 +434,7 @@ export const zapisyPovodne: DennyZapis[] = [
   }),
   den({
     id: "z-0629-hor", datum: "2026-06-29", ludia: ["peter", "tomas"], od: "7:00", do: "15:30", prestavka: 30,
-    bloky: [{ z: "horvath", c: [["vysadba", 180, 30], ["obruba", 150, 10], ["travnik", 60, 15]], cesta: 60, nakladanie: 30, mat: [["ruze", 6], ["substrat", 4]] }],
+    bloky: [{ z: "horvath", c: [["vysadba", 180, 30], ["obruba", 150, 10], ["travnik", 60, 15]], cesta: 60, nakladanie: 30, mat: [["ruze", 6], ["substrat", 4]], fotky: [{ id: "demo-trvalky", popis: "Výsadba trvaliek", kFakture: true }] }],
   }),
   den({
     id: "z-0629-agro", datum: "2026-06-29", ludia: ["lucia", "martin"], od: "8:00", do: "14:30", prestavka: 30,
@@ -452,7 +462,10 @@ export const zapisyPovodne: DennyZapis[] = [
   }),
   den({
     id: "z-0701-nov", datum: "2026-07-01", ludia: ["marek", "jana"], od: "7:30", do: "15:30", prestavka: 30,
-    bloky: [{ z: "novakovci", c: [["kosenie", 200, 450], ["hrabanie", 70, 180], ["vysadba", 60, 15], ["upratovanie", 30]], cesta: 60, nakladanie: 30, mat: [["trvalky", 15], ["mulc", 6]] }],
+    bloky: [
+      { z: "novakovci", c: [["kosenie", 200, 450], ["hrabanie", 70, 180], ["upratovanie", 30]], cesta: 60, nakladanie: 30, mat: [["trvalky", 15], ["mulc", 6]], fotky: [{ id: "demo-travnik", popis: "Pokosený trávnik", kFakture: true }] },
+      { z: "novakovci", cast: "vysadba", c: [["vysadba", 60, 15]], specificke: [["trvalka-ks", 15]], fotky: [{ id: "demo-zahon", popis: "Záhon pri vchode" }] },
+    ],
   }),
   den({
     id: "z-0701-hor", datum: "2026-07-01", ludia: ["peter"], od: "7:00", do: "15:30", prestavka: 30,
@@ -500,7 +513,7 @@ export const zapisyPovodne: DennyZapis[] = [
   }),
   den({
     id: "z-0706-hor", datum: "2026-07-06", ludia: ["peter", "tomas"], od: "7:00", do: "15:30", prestavka: 30,
-    bloky: [{ z: "horvath", c: [["obruba", 200, 14], ["vysadba", 190, 20]], cesta: 60, nakladanie: 30, mat: [["ruze", 4], ["mulc", 10]], mh: [2266, 2300] }],
+    bloky: [{ z: "horvath", c: [["obruba", 200, 14], ["vysadba", 190, 20]], cesta: 60, nakladanie: 30, mat: [["ruze", 4], ["mulc", 10]], mh: [2266, 2274], fotky: [{ id: "demo-horvath", popis: "Záhon u Horváthovcov" }] }],
   }),
   den({
     id: "z-0706-agro", datum: "2026-07-06", ludia: ["lucia", "martin"], od: "8:00", do: "14:30", prestavka: 30,
@@ -508,7 +521,7 @@ export const zapisyPovodne: DennyZapis[] = [
   }),
   den({
     id: "z-0707-hor", datum: "2026-07-07", ludia: ["peter", "tomas"], od: "7:00", do: "15:30", prestavka: 30,
-    bloky: [{ z: "horvath", c: [["travnik", 180, 30], ["vysadba", 180, 12], ["upratovanie", 60]], cesta: 60, mh: [2300, 2281] }],
+    bloky: [{ z: "horvath", c: [["travnik", 180, 30], ["vysadba", 180, 12], ["upratovanie", 60]], cesta: 60, mh: [2274, 2268] }],
   }),
   den({
     id: "z-0707-nov", datum: "2026-07-07", ludia: ["marek", "jana"], od: "7:30", do: "15:30", prestavka: 30,
@@ -556,15 +569,18 @@ export const zapisyPovodne: DennyZapis[] = [
   }),
   den({
     id: "z-0713-nov", datum: "2026-07-13", ludia: ["marek", "jana"], od: "7:30", do: "15:30", prestavka: 30,
-    bloky: [{ z: "novakovci", c: [["kosenie", 200, 360], ["hrabanie", 80, 160], ["upratovanie", 50]], cesta: 60, nakladanie: 60 }],
+    bloky: [
+      { z: "novakovci", c: [["kosenie", 140, 360], ["hrabanie", 80, 160], ["upratovanie", 50]], cesta: 60, nakladanie: 60, mh: [2280, 2282] },
+      { z: "novakovci", cast: "zavlaha", c: [["upratovanie", 60]], fotky: [{ id: "demo-zavlaha", popis: "Oprava závlahy" }] },
+    ],
   }),
   den({
     id: "z-0713-jana", datum: "2026-07-13", ludia: ["jana"], zapisal: "jana", stav: "na_kontrolu", od: "14:00", do: "16:30",
-    bloky: [{ z: "bartos", c: [["strihanie", 120, 16]], cesta: 30 }],
+    bloky: [{ z: "bartos", c: [["strihanie", 120, 16]], cesta: 30, odpad: [["bio", 2]], fotky: [{ id: "demo-zahon", popis: "Záhon pri vchode" }] }],
   }),
   den({
     id: "z-0713-peter", datum: "2026-07-13", ludia: ["peter"], zapisal: "peter", stav: "na_kontrolu", od: "7:00", do: "15:30", prestavka: 30,
-    bloky: [{ z: "benko", c: [["vysadba", 360, 12], ["upratovanie", 60]], cesta: 60, mh: [2300, 2306] }],
+    bloky: [{ z: "benko", c: [["vysadba", 360, 12], ["upratovanie", 60]], cesta: 60, mh: [2274, 2280] }],
   }),
   den({
     id: "z-0713-agro", datum: "2026-07-13", ludia: ["martin"], od: "8:00", do: "13:30",
@@ -575,6 +591,23 @@ export const zapisyPovodne: DennyZapis[] = [
     bloky: [{ z: "horvath", c: [["vysadba", 180, 8], ["upratovanie", 60]], cesta: 60 }],
   }),
 ];
+
+export const ziadostiPovodne: ZiadostOZmenu[] = (() => {
+  const povodny = structuredClone(zapisyPovodne.find((zapis) => zapis.id === "z-0710-jana")!);
+  const novy = structuredClone(povodny);
+  novy.do = "16:00";
+  return [
+    {
+      id: "ziadost-jana-0710",
+      zapisId: povodny.id,
+      zamestnanecId: "jana",
+      kedy: "2026-07-10T16:05:00.000Z",
+      povodny,
+      novy,
+      stav: "caka",
+    },
+  ];
+})();
 
 export function zamestnanec(id: string) {
   return zamestnanci.find((osoba) => osoba.id === id);

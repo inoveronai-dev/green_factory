@@ -4,21 +4,44 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { zakazka, zamestnanec } from "@/lib/data";
+import { klucObdobia, obdobiaZakazky, zakazka, zamestnanec } from "@/lib/data";
+import { zostavFakturu } from "@/lib/faktura";
 import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
 import type { Volno } from "@/lib/types";
 import { cerpaneDni, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
 
 export function Prehlad() {
-  const { firma, zapisy, teren, volno, vyuctovane, zakazky, zamestnanci, doklady } = useDemo();
+  const { firma, zapisy, teren, volno, vyuctovane, vyuctovaneObdobia, zakazky, zamestnanci, doklady, material, odpad, stroje, specificke } = useDemo();
   const { vysledky, vyplaty, julovyZisk } = useVypocty();
   const schvaleneHodiny = juloveHodiny(zapisy, true);
   const vsetkyHodiny = juloveHodiny(zapisy, false);
   const cakaHodiny = Math.max(0, vsetkyHodiny - schvaleneHodiny);
   const naKontrolu = zapisy.filter((zapis) => zapis.stav === "na_kontrolu").length;
-  const naFakturu = zakazky.filter(
-    (polozka) => polozka.pripraveneNaVyuctovanie && !vyuctovane.includes(polozka.id),
-  ).length;
+  const nevyuctovane = zakazky
+    .filter((polozka) => !vyuctovane.includes(polozka.id))
+    .map((polozka) => {
+      const datumy = zapisy.filter((zapis) => zapis.bloky.some((blok) => blok.zakazkaId === polozka.id)).map((zapis) => zapis.datum);
+      const obdobia = obdobiaZakazky(polozka, datumy)
+        .map((obdobie) => obdobie.id)
+        .filter((id) => !vyuctovaneObdobia.includes(klucObdobia(polozka.id, id)));
+      if (!obdobia.length) return { polozka, suma: 0 };
+      const faktura = zostavFakturu({
+        zakazka: polozka,
+        zapisy,
+        obdobia,
+        zamestnanci,
+        material,
+        odpad,
+        stroje,
+        specificke,
+        doklady,
+        pracaSpolu: true,
+      });
+      return { polozka, suma: faktura.zaklad };
+    })
+    .filter((polozka) => polozka.suma > 0)
+    .sort((a, b) => b.suma - a.suma);
+  const sumaNevyuctovane = nevyuctovane.reduce((suma, polozka) => suma + polozka.suma, 0);
   const mzdy = vyplaty.reduce((suma, vyplata) => suma + vyplata.hrubaMzda, 0);
   const horvath = vysledky.find((vysledok) => vysledok.zakazkaId === "horvath");
   const kovac = zakazky.find((polozka) => polozka.id === "kovac");
@@ -70,9 +93,16 @@ export function Prehlad() {
           hodnota={eur(julovyZisk.zisk)}
           popis={`tržby ${eur(julovyZisk.trzba)} − náklady ${eur(julovyZisk.naklad)}`}
           ton={julovyZisk.zisk >= 0 ? "ok" : "bad"}
-          info="Zisk = tržby za prácu a fakturovaný materiál v júli − mzdové náklady s odvodmi − materiál v nákupnej cene − stroje za júl."
+          info="Zisk za júl = tržby za prácu, materiál, špecifické práce, doklady, odpad a účtované stroje − mzdy s odvodmi − nákup materiálu, dokladov a odpadu − náklad na stroje. Počítajú sa len schválené zápisy."
         />
-        <CisloKarta nazov="Pripravené na vyúčtovanie" hodnota={String(naFakturu)} popis="zákazky s podkladmi" ton="ok" href="/majitel/vyuctovanie" />
+        <CisloKarta
+          nazov="Nevyúčtované"
+          hodnota={eur(sumaNevyuctovane)}
+          popis="schválené práce, materiál, doklady, odpad a stroje"
+          ton="ok"
+          href="/majitel/vyuctovanie"
+          riadky={nevyuctovane.slice(0, 3).map((polozka) => `${polozka.polozka.nazovKratky} ${eur(polozka.suma)}`)}
+        />
         <CisloKarta nazov="Mzdy za júl" hodnota={eur(mzdy)} popis="sumy na výplatu za júl" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov." />
       </div>
 
@@ -143,7 +173,7 @@ export function Prehlad() {
               <XAxis dataKey="nazov" tick={{ fill: "#57534e", fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fill: "#57534e", fontSize: 12 }} axisLine={false} tickLine={false} />
               <Tooltip formatter={(value) => [`${value} h`, "Hodiny"]} />
-              <Bar dataKey="hodiny" fill="#059669" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="hodiny" fill="#0A8A3A" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

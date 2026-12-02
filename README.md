@@ -26,7 +26,7 @@ Názov firmy, meno majiteľa a región sa dajú zmeniť v adrese. Uložia sa do 
 http://localhost:3000/?firma=Rudbeckia&majitel=Júlia&region=Orava
 ```
 
-Predvolene je firma **Zelený dvor s.r.o.**, majiteľ **Peter**. Región je prázdny a na úvode sa zobrazí, až keď je v adrese.
+Predvolene je firma **Green Factory s.r.o.**, majiteľ **Michal**. Región je prázdny a na úvode sa zobrazí, až keď je v adrese.
 
 Tlačidlo **Obnoviť demo** v pätičke vráti zápisy, schválenia, vyúčtovanie aj názov firmy a zmaže uložené fotky. Čo je v adrese (`firma`, `majitel`, `region`), ostane. Ostatné sa vráti na predvolené.
 
@@ -57,3 +57,5 @@ AI_MODEL=claude-haiku-5-5
 ## Nasadenie
 
 Projekt je pripravený na Vercel. Stačí ho pripojiť k repozitáru a nasadiť. Backend ani databáza netreba.
+
+Aby doklady čítala naozaj AI, na Verceli otvorte **Settings → Environment Variables** a pridajte `ANTHROPIC_API_KEY`. Voliteľne pridajte aj `AI_MODEL` (predvolene `claude-haiku-5-5`). Potom spravte **Redeploy**. Kým kľúč chýba, aplikácia ukazuje ukážkovú sumu so štítkom „ukážkové čítanie“.

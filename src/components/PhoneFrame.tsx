@@ -3,7 +3,7 @@ import { Battery, Signal, Wifi } from "lucide-react";
 export function PhoneFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex justify-center lg:px-4 lg:py-8">
-      <div className="flex w-full flex-col bg-[#f6faf7] lg:h-[820px] lg:w-[390px] lg:overflow-hidden lg:rounded-[2.4rem] lg:border-[10px] lg:border-stone-900 lg:bg-white lg:shadow-2xl">
+      <div className="flex w-full flex-col bg-[#eef6ef] lg:h-[820px] lg:w-[390px] lg:overflow-hidden lg:rounded-[2.4rem] lg:border-[10px] lg:border-stone-900 lg:bg-white lg:shadow-2xl">
         <div className="hidden items-center justify-between bg-stone-900 px-5 py-1.5 text-[11px] font-semibold text-white lg:flex">
           <span>9:41</span>
           <div className="h-4 w-24 rounded-full bg-black" />

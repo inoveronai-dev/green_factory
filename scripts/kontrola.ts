@@ -67,8 +67,8 @@ if (Math.abs(kovac.zisk - -101) > 0.02) chyby.push(`Kováč zisk ${kovac.zisk}`)
 if (Math.abs(kovac.naivnyZisk - 50) > 0.02) chyby.push(`Kováč naivný ${kovac.naivnyZisk}`);
 if (cakajuce.length !== 4) chyby.push(`Čaká ${cakajuce.length}`);
 if (sUpozornenim.length !== 2) chyby.push(`S upozornením ${sUpozornenim.length}`);
-if (!problemy.some((problem) => problem.mhDo === 2281 && problem.predchadzajuce === 2300)) {
-  chyby.push("Chýba motohodinové upozornenie 2281 < 2300");
+if (!problemy.some((problem) => problem.mhDo === 2268 && problem.predchadzajuce === 2274)) {
+  chyby.push("Chýba motohodinové upozornenie 2268 < 2274");
 }
 const horvath = vysledky.find((polozka) => polozka.zakazkaId === "horvath")!;
 if (Math.abs(horvath.hodiny - 448) > 0.05) chyby.push(`Horváth hodiny ${horvath.hodiny}`);

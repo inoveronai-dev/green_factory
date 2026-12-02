@@ -5,7 +5,7 @@ import { NahladFotky } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
 import { sidloFirmy } from "@/config/firma";
-import { klucObdobia, obdobiaZakazky, zobrazAdresu } from "@/lib/data";
+import { klucObdobia, obdobiaZakazky, obdobieIdPreDatum, zobrazAdresu } from "@/lib/data";
 import { datum, eur } from "@/lib/format";
 import { exportExcel, zostavFakturu } from "@/lib/faktura";
 import { DPH, DNES } from "@/lib/vypocty";
@@ -113,8 +113,8 @@ export function Vyuctovanie() {
       <article id="faktura-nahled" className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-emerald-950/5 sm:p-8">
         <div className="flex flex-wrap justify-between gap-4">
           <div>
-            <p className="text-lg font-semibold">{demo.firma.nazov}</p>
-            <p className="text-sm text-stone-500">IČO {sidloFirmy.ico} · DIČ {sidloFirmy.dic}</p>
+            <img src="/brand/greenfactory-logo.png" alt="Green Factory" className="h-9 w-auto" />
+            <p className="mt-1 text-sm text-stone-500">IČO {sidloFirmy.ico} · DIČ {sidloFirmy.dic}</p>
             <p className="text-xs text-stone-400">Ukážkové údaje</p>
           </div>
           <div className="text-sm text-stone-600 sm:text-right">
@@ -182,7 +182,7 @@ export function Vyuctovanie() {
           </div>
         ) : null}
       </article>
-      <FotkyNaVyber zakazkaId={zakazka.id} onPrepnut={oznacitFotku} />
+      <FotkyNaVyber zakazkaId={zakazka.id} vyuctovanie={zakazka.vyuctovanie} obdobia={aktivne} onPrepnut={oznacitFotku} />
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => window.print()}>Stiahnuť PDF</Button>
         <Button variant="outline" onClick={() => exportExcel(faktura, `faktura-${zakazka.id}`)}>Export do Excelu</Button>
@@ -204,17 +204,23 @@ export function Vyuctovanie() {
 
 function FotkyNaVyber({
   zakazkaId,
+  vyuctovanie,
+  obdobia,
   onPrepnut,
 }: {
   zakazkaId: string;
+  vyuctovanie: "mesacne" | "stvrtrocne" | "po_dokonceni";
+  obdobia: string[];
   onPrepnut: (zapisId: string, blokIndex: number, fotkaId: string) => void;
 }) {
   const { zapisy } = useDemo();
-  const fotky = zapisy.flatMap((zapis) =>
-    zapis.bloky.flatMap((blok, index) =>
+  const vybrane = new Set(obdobia);
+  const fotky = zapisy.flatMap((zapis) => {
+    if (!vybrane.has(obdobieIdPreDatum(vyuctovanie, zapis.datum))) return [];
+    return zapis.bloky.flatMap((blok, index) =>
       blok.zakazkaId === zakazkaId ? (blok.fotky ?? []).map((fotka) => ({ fotka, zapisId: zapis.id, index })) : [],
-    ),
-  );
+    );
+  });
   if (!fotky.length) return null;
   return (
     <section className="rounded-2xl bg-white p-4 ring-1 ring-emerald-950/5">

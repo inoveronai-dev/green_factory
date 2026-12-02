@@ -1,8 +1,8 @@
 import type { FirmaNastavenie } from "@/lib/types";
 
 export const predvolenaFirma: FirmaNastavenie = {
-  nazov: "Zelený dvor s.r.o.",
-  majitel: "Peter",
+  nazov: "Green Factory s.r.o.",
+  majitel: "Michal",
   region: "",
 };
 
@@ -12,7 +12,7 @@ export const sidloFirmy = {
   iban: "SK00 0000 0000 0000 0000 0000",
 };
 
-const KLUC = "dennik-prac-firma-v1";
+const KLUC = "dennik-prac-firma-v2";
 
 export function nacitajFirmu(search: string): FirmaNastavenie {
   const parametre = new URLSearchParams(search);

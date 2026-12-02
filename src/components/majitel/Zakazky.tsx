@@ -34,7 +34,7 @@ export function Zakazky() {
             {zakazky.map((polozka) => {
               const vysledok = vysledky.find((riadok) => riadok.zakazkaId === polozka.id);
               if (!vysledok) return null;
-              const naklad = vysledok.mzdovyNaklad + vysledok.materialNakup + vysledok.strojeNaklad;
+              const naklad = vysledok.mzdovyNaklad + vysledok.materialNakup + vysledok.strojeNaklad + vysledok.dokladyNakup + vysledok.odpadNakup + vysledok.specifickeNaklad;
               return (
                 <tr key={polozka.id} className="border-b border-stone-50 last:border-0 hover:bg-emerald-50/40">
                   <td className="px-4 py-3">

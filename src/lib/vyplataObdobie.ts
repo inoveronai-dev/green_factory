@@ -1,7 +1,7 @@
 import { nazovMesiaca, posunDen, tyzdenObdobie } from "@/lib/data/obdobia";
 import { zaokruhli } from "@/lib/format";
 import type { DennyZapis, StavVyplaty, Vyplata, Zamestnanec } from "@/lib/types";
-import { hodinyZMinut, trvanieMinuty } from "@/lib/vypocty";
+import { DNES, hodinyZMinut, trvanieMinuty } from "@/lib/vypocty";
 
 export interface RozsahVyplaty {
   typ: "tyzden" | "mesiac";
@@ -50,31 +50,55 @@ function sumaZaTyzden(osoba: Zamestnanec, hodiny: number): number {
   return zaokruhli(odmena.fix + navyse * odmena.sadzba);
 }
 
-function sumaZaMesiac(osoba: Zamestnanec, hodiny: number, zapisy: DennyZapis[], od: string, dokedy: string): { suma: number; poznamka: string } {
+function tyzdneVMesiaci(od: string, dokedy: string, hodinyPodlaTyzdna: Map<string, number>, doplnitPrazdne: boolean, lenDoDnes: boolean) {
+  const tyzdne = new Map(hodinyPodlaTyzdna);
+  if (doplnitPrazdne) {
+    let pondelok = tyzdenObdobie(od).od;
+    while (pondelok <= dokedy) {
+      if (!lenDoDnes || pondelok <= DNES) {
+        if (!tyzdne.has(pondelok)) tyzdne.set(pondelok, 0);
+      }
+      pondelok = posunDen(pondelok, 7);
+    }
+  }
+  if (lenDoDnes) {
+    for (const pondelok of [...tyzdne.keys()]) {
+      if (pondelok > DNES) tyzdne.delete(pondelok);
+    }
+  }
+  return tyzdne;
+}
+
+function sumaZaMesiac(osoba: Zamestnanec, hodiny: number, zapisy: DennyZapis[], od: string, dokedy: string): { suma: number; poznamka: string; odhad: number | null } {
   const odmena = osoba.odmena;
   if (odmena.obdobie === "tyzdenne") {
     const tyzdne = new Map<string, number>();
     for (const zapis of zapisy) {
       if (!zapis.ludia.includes(osoba.id) || !zapis.do || zapis.stav !== "schvalene") continue;
-      if (zapis.datum < od || zapis.datum > dokedy) continue;
+      if (zapis.datum < od || zapis.datum > dokedy || zapis.datum > DNES) continue;
       const tyzden = tyzdenObdobie(zapis.datum).od;
       const hodinyDna = hodinyZMinut(trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin));
       tyzdne.set(tyzden, (tyzdne.get(tyzden) ?? 0) + hodinyDna);
     }
-    if (odmena.sposob === "fixna" || odmena.sposob === "fix_hodiny") {
-      let pondelok = tyzdenObdobie(od).od;
-      while (pondelok <= dokedy) {
-        if (!tyzdne.has(pondelok)) tyzdne.set(pondelok, 0);
-        pondelok = posunDen(pondelok, 7);
-      }
+    const vsetkyHodiny = new Map<string, number>();
+    for (const zapis of zapisy) {
+      if (!zapis.ludia.includes(osoba.id) || !zapis.do || zapis.stav !== "schvalene") continue;
+      if (zapis.datum < od || zapis.datum > dokedy) continue;
+      const tyzden = tyzdenObdobie(zapis.datum).od;
+      const hodinyDna = hodinyZMinut(trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin));
+      vsetkyHodiny.set(tyzden, (vsetkyHodiny.get(tyzden) ?? 0) + hodinyDna);
     }
-    const suma = [...tyzdne.values()].reduce((spolu, hodinyTyzdna) => spolu + sumaZaTyzden(osoba, hodinyTyzdna), 0);
-    return { suma: zaokruhli(suma), poznamka: "vypláca sa týždenne" };
+    const fix = odmena.sposob === "fixna" || odmena.sposob === "fix_hodiny";
+    const doDnes = tyzdneVMesiaci(od, dokedy, tyzdne, fix, true);
+    const celyMesiac = tyzdneVMesiaci(od, dokedy, vsetkyHodiny, fix, false);
+    const suma = [...doDnes.values()].reduce((spolu, hodinyTyzdna) => spolu + sumaZaTyzden(osoba, hodinyTyzdna), 0);
+    const odhad = [...celyMesiac.values()].reduce((spolu, hodinyTyzdna) => spolu + sumaZaTyzden(osoba, hodinyTyzdna), 0);
+    return { suma: zaokruhli(suma), poznamka: "vypláca sa týždenne", odhad: zaokruhli(odhad) };
   }
-  if (odmena.sposob === "hodinova") return { suma: zaokruhli(hodiny * odmena.sadzba), poznamka: "" };
-  if (odmena.sposob === "fixna") return { suma: zaokruhli(odmena.fix), poznamka: "" };
+  if (odmena.sposob === "hodinova") return { suma: zaokruhli(hodiny * odmena.sadzba), poznamka: "", odhad: null };
+  if (odmena.sposob === "fixna") return { suma: zaokruhli(odmena.fix), poznamka: "", odhad: null };
   const navyse = Math.max(0, hodiny - odmena.dohodnuteHodiny);
-  return { suma: zaokruhli(odmena.fix + navyse * odmena.sadzba), poznamka: "" };
+  return { suma: zaokruhli(odmena.fix + navyse * odmena.sadzba), poznamka: "", odhad: null };
 }
 
 export function vypocitajVyplatyObdobia(
@@ -90,6 +114,7 @@ export function vypocitajVyplatyObdobia(
     const caka = dniRozpis.some((den) => den.stav !== "schvalene");
     let hrubaMzda = 0;
     let poznamka = "";
+    let odhadMesiaca: number | undefined;
     if (rozsah.typ === "tyzden" && osoba.odmena.obdobie === "mesacne") {
       poznamka = "vypláca sa mesačne";
       hrubaMzda = 0;
@@ -99,6 +124,7 @@ export function vypocitajVyplatyObdobia(
       const mesiac = sumaZaMesiac(osoba, hodiny, zapisy, rozsah.od, rozsah.do);
       hrubaMzda = mesiac.suma;
       poznamka = mesiac.poznamka;
+      if (mesiac.odhad != null) odhadMesiaca = mesiac.odhad;
     }
     const kluc = `${rozsah.kluc}:${osoba.id}`;
     const ulozeny = vyplatyStav[kluc];
@@ -114,6 +140,7 @@ export function vypocitajVyplatyObdobia(
       obdobie: osoba.odmena.obdobie,
       stavVyplaty,
       poznamka,
+      odhadMesiaca,
     };
   });
 }
