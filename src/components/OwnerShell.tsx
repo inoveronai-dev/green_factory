@@ -7,8 +7,11 @@ import {
   ClipboardCheck,
   FileText,
   LayoutDashboard,
+  LogOut,
+  PenLine,
   Receipt,
   Ruler,
+  Settings,
   Tractor,
   Users,
   Wallet,
@@ -30,11 +33,12 @@ const polozky = [
   { href: "/majitel/doklady", nazov: "Doklady", ikona: Receipt },
   { href: "/majitel/kalendar", nazov: "Kalendár", ikona: CalendarDays },
   { href: "/majitel/tim", nazov: "Tím", ikona: Users },
+  { href: "/majitel/nastavenia", nazov: "Nastavenia", ikona: Settings },
 ] as const;
 
 export function OwnerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { zapisy, vyuctovane, zakazky } = useDemo();
+  const { zapisy, vyuctovane, zakazky, odhlasit } = useDemo();
   const kontrola = zapisy.filter((zapis) => zapis.stav === "na_kontrolu").length;
   const faktury = zakazky.filter(
     (zakazka) => zakazka.pripraveneNaVyuctovanie && !vyuctovane.includes(zakazka.id),
@@ -43,7 +47,7 @@ export function OwnerShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 md:flex-row md:py-6">
-      <nav className="flex gap-2 overflow-x-auto md:w-56 md:shrink-0 md:flex-col md:overflow-visible">
+      <nav className="flex gap-2 overflow-x-auto md:min-h-[calc(100vh-6rem)] md:w-56 md:shrink-0 md:flex-col md:overflow-visible">
         {polozky.map((polozka) => {
           const aktivna =
             polozka.href === "/majitel" ? pathname === "/majitel" : pathname.startsWith(polozka.href);
@@ -68,6 +72,21 @@ export function OwnerShell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
+        <Link href="/zamestnanec" className="flex shrink-0 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-emerald-950/5 hover:bg-emerald-50">
+          <PenLine className="h-4 w-4" />
+          Zapísať moju prácu
+        </Link>
+        <div className="mt-auto hidden rounded-2xl bg-white px-3 py-3 ring-1 ring-emerald-950/5 md:block">
+          <p className="font-semibold">Michal Benček</p>
+          <button type="button" onClick={odhlasit} className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
+            <LogOut className="h-4 w-4" />
+            Odhlásiť sa
+          </button>
+        </div>
+        <button type="button" onClick={odhlasit} className="flex shrink-0 items-center gap-2 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-emerald-950/5 md:hidden">
+          <LogOut className="h-4 w-4" />
+          Odhlásiť sa
+        </button>
       </nav>
       <div className="min-w-0 flex-1">{children}</div>
     </div>

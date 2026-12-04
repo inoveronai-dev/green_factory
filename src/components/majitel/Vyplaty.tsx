@@ -7,7 +7,8 @@ import { useDemo } from "@/context/DemoProvider";
 import { zakazka } from "@/lib/data";
 import { datum, eur, hodinyTabulka } from "@/lib/format";
 import { nazovObdobiaVyplaty, nazovOdmeny } from "@/lib/popisy";
-import { posunRozsah, rozsahMesiaca, vypocitajVyplatyObdobia, type RozsahVyplaty } from "@/lib/vyplataObdobie";
+import { dnes } from "@/lib/vypocty";
+import { posunRozsah, rozsahMesiaca, rozsahTyzdna, vypocitajVyplatyObdobia, type RozsahVyplaty } from "@/lib/vyplataObdobie";
 
 const stavy = {
   caka: "Čaká",
@@ -18,7 +19,10 @@ const stavy = {
 export function Vyplaty() {
   const demo = useDemo();
   const [rezim, setRezim] = useState<"tyzden" | "mesiac">("mesiac");
-  const [rozsah, setRozsah] = useState<RozsahVyplaty>(rozsahMesiaca(2026, 7));
+  const [rozsah, setRozsah] = useState<RozsahVyplaty>(() => {
+    const teraz = new Date();
+    return rozsahMesiaca(teraz.getFullYear(), teraz.getMonth() + 1);
+  });
   const [vybraty, setVybraty] = useState(demo.zamestnanci[0]?.id ?? "");
   const vyplaty = vypocitajVyplatyObdobia(demo.zamestnanci, demo.zapisy, rozsah, demo.vyplatyStav);
   const osoba = demo.zamestnanci.find((polozka) => polozka.id === vybraty) ?? demo.zamestnanci[0];
@@ -28,8 +32,8 @@ export function Vyplaty() {
     setRezim(dalsi);
     setRozsah(
       dalsi === "mesiac"
-        ? rozsahMesiaca(2026, 7)
-        : { typ: "tyzden", od: "2026-07-13", do: "2026-07-19", nazov: "Týždeň 13. 7. – 19. 7. 2026", kluc: "tyzden:2026-07-13" },
+        ? rozsahMesiaca(new Date().getFullYear(), new Date().getMonth() + 1)
+        : rozsahTyzdna(dnes()),
     );
   }
 

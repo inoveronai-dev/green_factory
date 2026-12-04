@@ -7,16 +7,20 @@ import { useDemo } from "@/context/DemoProvider";
 import { dniMesiaca, indexPondelok, nazovMesiaca, noveId, posunDen, tyzdenObdobie, zakazka } from "@/lib/data";
 import { zapisDoHistorie } from "@/lib/data/pravidla";
 import { cas, datum, denVTyzdniVelky } from "@/lib/format";
+import { dnes } from "@/lib/vypocty";
 import type { DennyZapis } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function Kalendar() {
   const demo = useDemo();
   const [rezim, setRezim] = useState<"mesiac" | "tyzden">("mesiac");
-  const [kurz, setKurz] = useState("2026-07-14");
+  const [kurz, setKurz] = useState(() => dnes());
+  const [plan, setPlan] = useState(false);
+  const [planZakazka, setPlanZakazka] = useState("");
+  const [planLudia, setPlanLudia] = useState<string[]>([]);
   const [clovek, setClovek] = useState("vsetci");
   const [zakazkaId, setZakazkaId] = useState("vsetky");
-  const [den, setDen] = useState<string | null>(null);
+  const [den, setDen] = useState<string | null>(() => dnes());
   const [osobaId, setOsobaId] = useState<string | null>(null);
 
   const tyzden = tyzdenObdobie(kurz);
@@ -60,6 +64,9 @@ export function Kalendar() {
           {demo.zakazky.map((polozka) => <option key={polozka.id} value={polozka.id}>{polozka.nazovKratky}</option>)}
         </select>
       </div>
+      {!dni.some((iso) => filtrovane.some((zapis) => zapis.datum === iso)) ? (
+        <p className="text-stone-600">V tomto období zatiaľ nie je žiadny zápis.</p>
+      ) : null}
       {rezim === "mesiac" ? (
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-stone-400">
           {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((nazov) => <div key={nazov}>{nazov}</div>)}
@@ -71,8 +78,8 @@ export function Kalendar() {
           const zapisyDna = filtrovane.filter((zapis) => zapis.datum === iso);
           const volna = demo.volno.filter((zaznam) => iso >= zaznam.od && iso <= zaznam.do);
           return (
-            <div key={iso} className={cn("min-h-24 rounded-xl p-1 text-left ring-1", iso === "2026-07-14" ? "dnes-pozadie ring-emerald-800" : "bg-white ring-stone-200")}>
-              <p className="text-xs font-semibold text-stone-500">{rezim === "tyzden" ? denVTyzdniVelky(iso) : ""} {Number(iso.slice(8))}</p>
+            <div key={iso} className={cn("min-h-24 rounded-xl p-1 text-left ring-1", iso === dnes() ? "dnes-pozadie ring-emerald-800" : "bg-white ring-stone-200", den === iso ? "ring-2 ring-emerald-700" : "")}>
+              <button type="button" onClick={() => setDen(iso)} className="text-xs font-semibold text-stone-500">{rezim === "tyzden" ? denVTyzdniVelky(iso) : ""} {Number(iso.slice(8))}</button>
               {volna.map((zaznam) => (
                 <p key={zaznam.id} className="truncate text-[11px] font-semibold text-orange-700">
                   {demo.zamestnanci.find((osoba) => osoba.id === zaznam.zamestnanecId)?.meno}{" "}
@@ -94,6 +101,7 @@ export function Kalendar() {
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-semibold">{denVTyzdniVelky(den)} {datum(den)}</h2>
+            <Button size="sm" variant="outline" onClick={() => { setPlan(true); setPlanZakazka(demo.zakazky.find((polozka) => polozka.stav !== "hotovo")?.id ?? ""); setPlanLudia([]); }}>Naplánovať</Button>
             <Button
               size="sm"
               onClick={() => {
@@ -115,6 +123,36 @@ export function Kalendar() {
               Pridať zápis
             </Button>
           </div>
+          {plan ? (
+            <form
+              className="mt-4 grid gap-3 rounded-xl bg-emerald-50 p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!planZakazka || !planLudia.length) return;
+                demo.ulozPlan({ id: noveId("plan"), ludia: planLudia, zakazkaId: planZakazka, od: null, plan: true, datum: den });
+                setPlan(false);
+              }}
+            >
+              <label className="text-sm font-semibold">Zákazka
+                <select value={planZakazka} onChange={(event) => setPlanZakazka(event.target.value)} className="mt-1 h-11 w-full rounded-xl bg-white px-2 font-normal ring-1 ring-stone-200">
+                  {demo.zakazky.filter((polozka) => polozka.stav !== "hotovo").map((polozka) => <option key={polozka.id} value={polozka.id}>{polozka.nazov}</option>)}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {demo.zamestnanci.filter((osoba) => osoba.aktivny !== false).map((osoba) => (
+                  <label key={osoba.id} className="flex items-center gap-2 rounded-full bg-white px-3 py-2 text-sm font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={planLudia.includes(osoba.id)}
+                      onChange={(event) => setPlanLudia((aktual) => event.target.checked ? [...aktual, osoba.id] : aktual.filter((id) => id !== osoba.id))}
+                    />
+                    {osoba.meno}
+                  </label>
+                ))}
+              </div>
+              <Button type="submit" disabled={!planZakazka || !planLudia.length}>Uložiť plán</Button>
+            </form>
+          ) : null}
           <div className="mt-3 space-y-4">
             {detailZapisy.map((zapis) => (
               <article key={zapis.id} className="rounded-xl bg-stone-50 p-3">

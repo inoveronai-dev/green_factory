@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -9,18 +10,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { firmaPodlaUrl, nacitajFirmu, predvolenaFirma, ulozFirmu, zmazUlozenuFirmu } from "@/config/firma";
+import { usePathname, useRouter } from "next/navigation";
+import { doplnFirmu, predvolenaFirma } from "@/config/firma";
+import { aktualnyPouzivatel, odhlas, prihlas, type Pouzivatel } from "@/lib/auth";
 import { obrazokNaText, precitajSumuDokladu } from "@/lib/citanieDokladu";
 import { zapisDoHistorie } from "@/lib/data/pravidla";
 import {
+  cistyStav,
   getStav,
   nacitajFotku,
   nahradStav,
   normyZaklad,
-  pociatocnyStav,
   serializuj,
   subscribe,
   ULOZISKO,
+  vytvorUkazkovyStav,
   zlucUlozene,
   zmazVsetkyFotky,
   zmenStav,
@@ -41,7 +45,7 @@ import type {
   Zamestnanec,
   ZiadostOZmenu,
 } from "@/lib/types";
-import { strojProblemy, upravCasZapisu, vypocitajNormy, vypocitajZakazky, ziskZaJul } from "@/lib/vypocty";
+import { dnes, strojProblemy, upravCasZapisu, vypocitajNormy, vypocitajZakazky, ziskZaJul } from "@/lib/vypocty";
 import { rozsahMesiaca, vypocitajVyplatyObdobia } from "@/lib/vyplataObdobie";
 
 export { prazdneRozpracovane };
@@ -66,9 +70,15 @@ interface DemoData {
   ziadosti: ZiadostOZmenu[];
   vyplatyStav: Record<string, "caka" | "skontrolovane" | "vyplatene">;
   nastavenia: Nastavenia;
+  pouzivatel: Pouzivatel | null;
   toast: string | null;
   ukazToast: (text: string) => void;
-  reset: () => void;
+  prihlasit: (pouzivatel: Pouzivatel) => void;
+  odhlasit: () => void;
+  nastavFirmu: (firma: FirmaNastavenie) => void;
+  vymazatUkazkove: () => void;
+  nahratUkazkove: () => void;
+  obnovitZalohu: (raw: string) => void;
   setOffline: (hodnota: boolean) => void;
   schvalit: (id: string) => void;
   schvalitBezChyb: (ids: string[]) => void;
@@ -88,15 +98,37 @@ interface DemoData {
   nastavVyplatu: (kluc: string, stavVyplaty: "caka" | "skontrolovane" | "vyplatene") => void;
   nastavNastavenia: (dalsie: Nastavenia) => void;
   nastavRozpracovane: (dalsie: Rozpracovane | ((stav: Rozpracovane) => Rozpracovane)) => void;
-  nastavTerenMarek: (
-    zaznam: { zakazkaId: string; ludia: string[]; od: string } | "plan" | "hotovo",
+  nastavTeren: (
+    zaznam: { zakazkaId: string; ludia: string[]; od: string } | "hotovo",
   ) => void;
+  ulozPlan: (zaznam: TerenZaznam) => void;
 }
 
 const DemoContext = createContext<DemoData | null>(null);
 
+function Strazca({ nacitane, pouzivatel }: { nacitane: boolean; pouzivatel: Pouzivatel | null }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!nacitane) return;
+    if (!pouzivatel && pathname !== "/") {
+      router.replace("/");
+      return;
+    }
+    if (pouzivatel && pathname === "/") {
+      router.replace(pouzivatel.rola === "admin" ? "/majitel" : "/zamestnanec");
+      return;
+    }
+    if (pouzivatel?.rola === "zamestnanec" && pathname.startsWith("/majitel")) {
+      router.replace("/zamestnanec");
+    }
+  }, [nacitane, pathname, pouzivatel, router]);
+  return null;
+}
+
 export function DemoProvider({ children }: { children: React.ReactNode }) {
-  const [firma, setFirma] = useState<FirmaNastavenie>(predvolenaFirma);
+  const router = useRouter();
+  const [pouzivatel, setPouzivatel] = useState<Pouzivatel | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [nacitane, setNacitane] = useState(false);
   const [revizia, setRevizia] = useState(0);
@@ -115,13 +147,13 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => subscribe(() => setRevizia((hodnota) => hodnota + 1)), []);
 
   useEffect(() => {
-    setFirma(nacitajFirmu(window.location.search));
     try {
       const raw = window.localStorage.getItem(ULOZISKO);
-      if (raw) nahradStav(zlucUlozene(raw), true);
+      nahradStav(raw ? zlucUlozene(raw) : vytvorUkazkovyStav(), true);
     } catch {
-      /* poškodený záznam necháme na pôvodných dátach */
+      nahradStav(vytvorUkazkovyStav(), true);
     }
+    setPouzivatel(aktualnyPouzivatel());
     setNacitane(true);
     setRevizia((hodnota) => hodnota + 1);
   }, []);
@@ -133,7 +165,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.title = "Green Factory – Denník prác";
-  }, [firma.nazov]);
+  }, []);
 
   useEffect(() => {
     if (!nacitane || getStav().offline) return;
@@ -167,18 +199,42 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     }
   }, [nacitane, revizia]);
 
-  const reset = useCallback(() => {
+  const prihlasit = useCallback((dalsi: Pouzivatel) => {
+    prihlas(dalsi);
+    setPouzivatel(dalsi);
+    zmenStav((aktualny) => ({ ...aktualny, rozpracovane: prazdneRozpracovane() }));
+    router.push(dalsi.rola === "admin" ? "/majitel" : "/zamestnanec");
+  }, [router]);
+
+  const odhlasit = useCallback(() => {
+    odhlas();
+    setPouzivatel(null);
+    zmenStav((aktualny) => ({ ...aktualny, rozpracovane: prazdneRozpracovane() }));
+    router.push("/");
+  }, [router]);
+
+  const nastavFirmu = useCallback((dalsia: FirmaNastavenie) => {
+    zmenStav((aktualny) => ({ ...aktualny, firma: doplnFirmu(dalsia) }));
+    setToast("Údaje firmy sú uložené");
+  }, []);
+
+  const vymazatUkazkove = useCallback(() => {
+    const aktualny = getStav();
     void zmazVsetkyFotky();
-    window.localStorage.removeItem(ULOZISKO);
-    nahradStav(pociatocnyStav());
-    zmazUlozenuFirmu();
-    const zUrl = firmaPodlaUrl(window.location.search);
-    setFirma(zUrl);
-    const parametre = new URLSearchParams(window.location.search);
-    if (parametre.get("firma") || parametre.get("majitel") || parametre.get("region")) {
-      ulozFirmu(zUrl);
-    }
-    setToast("Demo je obnovené");
+    nahradStav(cistyStav(aktualny.firma, aktualny.nastavenia));
+    setToast("Ukážkové dáta sú vymazané");
+  }, []);
+
+  const nahratUkazkove = useCallback(() => {
+    const aktualny = getStav();
+    void zmazVsetkyFotky();
+    nahradStav(vytvorUkazkovyStav(aktualny.firma, aktualny.nastavenia));
+    setToast("Ukážkové dáta sú nahraté");
+  }, []);
+
+  const obnovitZalohu = useCallback((raw: string) => {
+    nahradStav(zlucUlozene(raw));
+    setToast("Záloha je obnovená");
   }, []);
 
   const schvalit = useCallback((id: string) => {
@@ -241,7 +297,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const ulozZamestnanca = useCallback((osoba: Zamestnanec) => {
     zmenStav((aktualny) => ({
       ...aktualny,
-      zamestnanci: aktualny.zamestnanci.map((polozka) => (polozka.id === osoba.id ? osoba : polozka)),
+      zamestnanci: aktualny.zamestnanci.some((polozka) => polozka.id === osoba.id)
+        ? aktualny.zamestnanci.map((polozka) => (polozka.id === osoba.id ? osoba : polozka))
+        : [...aktualny.zamestnanci, osoba],
     }));
     setToast("Údaje sú uložené");
   }, []);
@@ -249,8 +307,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const ulozZakazku = useCallback((zakazka: Zakazka) => {
     zmenStav((aktualny) => ({
       ...aktualny,
-      zakazky: aktualny.zakazky.map((polozka) => (polozka.id === zakazka.id ? zakazka : polozka)),
+      zakazky: aktualny.zakazky.some((polozka) => polozka.id === zakazka.id)
+        ? aktualny.zakazky.map((polozka) => (polozka.id === zakazka.id ? zakazka : polozka))
+        : [...aktualny.zakazky, zakazka],
     }));
+    setToast("Zákazka je uložená");
   }, []);
 
   const ulozDoklad = useCallback((doklad: Doklad) => {
@@ -333,26 +394,23 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const nastavTerenMarek = useCallback(
-    (zaznam: { zakazkaId: string; ludia: string[]; od: string } | "plan" | "hotovo") => {
+  const nastavTeren = useCallback(
+    (zaznam: { zakazkaId: string; ludia: string[]; od: string } | "hotovo") => {
+      const ja = aktualnyPouzivatel()?.id;
+      if (!ja) return;
       zmenStav((aktualny) => {
-        const bez = aktualny.teren.filter((polozka) => polozka.id !== "teren-marek" && polozka.id !== "teren-plan");
+        const bez = aktualny.teren.filter((polozka) => polozka.id !== `teren-${ja}`);
         if (zaznam === "hotovo") return { ...aktualny, teren: bez };
-        if (zaznam === "plan") {
-          return {
-            ...aktualny,
-            teren: [...bez, { id: "teren-plan", ludia: ["marek", "jana"], zakazkaId: "novakovci", od: null, plan: true }],
-          };
-        }
         return {
           ...aktualny,
           teren: [
             ...bez,
             {
-              id: "teren-marek",
-              ludia: ["marek", ...zaznam.ludia.filter((id) => id !== "marek")],
+              id: `teren-${ja}`,
+              ludia: [ja, ...zaznam.ludia.filter((id) => id !== ja)],
               zakazkaId: zaznam.zakazkaId,
               od: zaznam.od,
+              datum: dnes(),
             },
           ],
         };
@@ -361,6 +419,19 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const ulozPlan = useCallback((zaznam: TerenZaznam) => {
+    zmenStav((aktualny) => ({
+      ...aktualny,
+      teren: [
+        ...aktualny.teren.filter(
+          (polozka) => !(polozka.plan && polozka.datum === zaznam.datum && polozka.ludia.some((id) => zaznam.ludia.includes(id))),
+        ),
+        zaznam,
+      ],
+    }));
+    setToast("Deň je naplánovaný");
+  }, []);
+
   const setOffline = useCallback((hodnota: boolean) => {
     zmenStav((aktualny) => ({ ...aktualny, offline: hodnota }));
   }, []);
@@ -368,7 +439,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const stav = getStav();
   const hodnota = useMemo<DemoData>(
     () => ({
-      firma,
+      firma: stav.firma ?? predvolenaFirma,
       zapisy: stav.zapisy,
       volno: stav.volno,
       vyuctovane: stav.vyuctovane,
@@ -386,9 +457,15 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       ziadosti: stav.ziadosti,
       vyplatyStav: stav.vyplatyStav,
       nastavenia: stav.nastavenia,
+      pouzivatel,
       toast,
       ukazToast,
-      reset,
+      prihlasit,
+      odhlasit,
+      nastavFirmu,
+      vymazatUkazkove,
+      nahratUkazkove,
+      obnovitZalohu,
       setOffline,
       schvalit,
       schvalitBezChyb,
@@ -408,14 +485,20 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       nastavVyplatu,
       nastavNastavenia,
       nastavRozpracovane,
-      nastavTerenMarek,
+      nastavTeren,
+      ulozPlan,
     }),
     [
-      firma,
       stav,
+      pouzivatel,
       toast,
       ukazToast,
-      reset,
+      prihlasit,
+      odhlasit,
+      nastavFirmu,
+      vymazatUkazkove,
+      nahratUkazkove,
+      obnovitZalohu,
       setOffline,
       schvalit,
       schvalitBezChyb,
@@ -435,12 +518,20 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       nastavVyplatu,
       nastavNastavenia,
       nastavRozpracovane,
-      nastavTerenMarek,
+      nastavTeren,
+      ulozPlan,
       revizia,
     ],
   );
 
   return (
+    <>
+      <Suspense fallback={null}>
+        <Strazca nacitane={nacitane} pouzivatel={pouzivatel} />
+      </Suspense>
+      {!nacitane ? (
+        <div className="p-8 text-stone-500">Načítavam…</div>
+      ) : (
     <DemoContext.Provider value={hodnota}>
       {children}
       {toast ? (
@@ -449,6 +540,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
     </DemoContext.Provider>
+      )}
+    </>
   );
 }
 
@@ -462,7 +555,8 @@ export function useVypocty() {
   const { zapisy, zakazky, zamestnanci, material, stroje, doklady, odpad, specificke, vyplatyStav } = useDemo();
   return useMemo(() => {
     const vysledky = vypocitajZakazky(zakazky, zapisy, zamestnanci, material, stroje, "cela", doklady, odpad, specificke);
-    const vyplaty = vypocitajVyplatyObdobia(zamestnanci, zapisy, rozsahMesiaca(2026, 7), vyplatyStav);
+    const teraz = new Date();
+    const vyplaty = vypocitajVyplatyObdobia(zamestnanci, zapisy, rozsahMesiaca(teraz.getFullYear(), teraz.getMonth() + 1), vyplatyStav);
     const normy = vypocitajNormy(normyZaklad, zapisy);
     const problemy = strojProblemy(zapisy);
     const julovyZisk = ziskZaJul(zakazky, zapisy, zamestnanci, material, stroje, doklady, odpad, specificke);

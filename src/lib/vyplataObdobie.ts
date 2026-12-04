@@ -1,7 +1,7 @@
 import { nazovMesiaca, posunDen, tyzdenObdobie } from "@/lib/data/obdobia";
 import { zaokruhli } from "@/lib/format";
 import type { DennyZapis, StavVyplaty, Vyplata, Zamestnanec } from "@/lib/types";
-import { DNES, hodinyZMinut, trvanieMinuty } from "@/lib/vypocty";
+import { dnes, hodinyZMinut, trvanieMinuty } from "@/lib/vypocty";
 
 export interface RozsahVyplaty {
   typ: "tyzden" | "mesiac";
@@ -55,7 +55,7 @@ function tyzdneVMesiaci(od: string, dokedy: string, hodinyPodlaTyzdna: Map<strin
   if (doplnitPrazdne) {
     let pondelok = tyzdenObdobie(od).od;
     while (pondelok <= dokedy) {
-      if (!lenDoDnes || pondelok <= DNES) {
+      if (!lenDoDnes || pondelok <= dnes()) {
         if (!tyzdne.has(pondelok)) tyzdne.set(pondelok, 0);
       }
       pondelok = posunDen(pondelok, 7);
@@ -63,7 +63,7 @@ function tyzdneVMesiaci(od: string, dokedy: string, hodinyPodlaTyzdna: Map<strin
   }
   if (lenDoDnes) {
     for (const pondelok of [...tyzdne.keys()]) {
-      if (pondelok > DNES) tyzdne.delete(pondelok);
+      if (pondelok > dnes()) tyzdne.delete(pondelok);
     }
   }
   return tyzdne;
@@ -75,7 +75,7 @@ function sumaZaMesiac(osoba: Zamestnanec, hodiny: number, zapisy: DennyZapis[], 
     const tyzdne = new Map<string, number>();
     for (const zapis of zapisy) {
       if (!zapis.ludia.includes(osoba.id) || !zapis.do || zapis.stav !== "schvalene") continue;
-      if (zapis.datum < od || zapis.datum > dokedy || zapis.datum > DNES) continue;
+      if (zapis.datum < od || zapis.datum > dokedy || zapis.datum > dnes()) continue;
       const tyzden = tyzdenObdobie(zapis.datum).od;
       const hodinyDna = hodinyZMinut(trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin));
       tyzdne.set(tyzden, (tyzdne.get(tyzden) ?? 0) + hodinyDna);

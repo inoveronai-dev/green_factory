@@ -1,3 +1,4 @@
+import { indexPondelok } from "@/lib/data/obdobia";
 import { nakladNaHodinu } from "@/lib/data/odmena";
 import { cas, zaokruhli } from "@/lib/format";
 import type {
@@ -23,11 +24,34 @@ import type {
 export type ObdobieZakazky = "jul" | "cela";
 
 export const DPH = 0.23;
-export const JUL_OD = "2026-07-01";
-export const JUL_DO = "2026-07-31";
-export const DNES = "2026-07-14";
-export const DEMO_TERAZ = "9:45";
 export const CHYBA_MH_PRAH = 15;
+
+function dveCifry(cislo: number): string {
+  return cislo.toString().padStart(2, "0");
+}
+
+/** Dnešný dátum zariadenia vo formáte RRRR-MM-DD. */
+export function dnes(): string {
+  const datum = new Date();
+  return `${datum.getFullYear()}-${dveCifry(datum.getMonth() + 1)}-${dveCifry(datum.getDate())}`;
+}
+
+/** Aktuálny čas zaokrúhlený na najbližších 15 minút. */
+export function terazZaokruhlene(): string {
+  const datum = new Date();
+  let minuty = datum.getHours() * 60 + datum.getMinutes();
+  minuty = Math.round(minuty / 15) * 15;
+  if (minuty >= 24 * 60) minuty = 23 * 60 + 45;
+  return casZMinut(minuty);
+}
+
+export function aktualnyMesiac(datum = new Date()): { rok: number; mesiac: number; od: string; do: string } {
+  const rok = datum.getFullYear();
+  const mesiac = datum.getMonth() + 1;
+  const posledny = new Date(rok, mesiac, 0).getDate();
+  const od = `${rok}-${dveCifry(mesiac)}-01`;
+  return { rok, mesiac, od, do: `${rok}-${dveCifry(mesiac)}-${dveCifry(posledny)}` };
+}
 
 export function minutyCasu(cas: string): number {
   const [hodiny, minuty] = cas.split(":").map(Number);
@@ -89,8 +113,10 @@ export function normaHodinyNaJednotku(sucetHodin: number, sucetMnozstva: number)
   return sucetHodin / sucetMnozstva;
 }
 
+/** Záznam patrí do aktuálneho mesiaca zariadenia. Názov ostal z dema. */
 export function jeVJuli(datum: string): boolean {
-  return datum >= JUL_OD && datum <= JUL_DO;
+  const mesiac = aktualnyMesiac();
+  return datum >= mesiac.od && datum <= mesiac.do;
 }
 
 export function reziaMinuty(blok: BlokPrace): number {
@@ -791,12 +817,27 @@ export function juloveHodiny(zapisy: DennyZapis[], lenSchvalene = false): number
   }, 0);
 }
 
+export function tyzdneVMesiaci(rok: number, mesiac: number): { nazov: string; od: string; do: string }[] {
+  const posledny = new Date(rok, mesiac, 0).getDate();
+  const vysledok: { nazov: string; od: string; do: string }[] = [];
+  let den = 1;
+  while (den <= posledny) {
+    const od = `${rok}-${dveCifry(mesiac)}-${dveCifry(den)}`;
+    const doDna = Math.min(posledny, den + (6 - indexPondelok(od)));
+    const dokedy = `${rok}-${dveCifry(mesiac)}-${dveCifry(doDna)}`;
+    vysledok.push({
+      nazov: den === doDna ? `${den}. ${mesiac}.` : `${den}.–${doDna}. ${mesiac}.`,
+      od,
+      do: dokedy,
+    });
+    den = doDna + 1;
+  }
+  return vysledok;
+}
+
 export function hodinyPoTyzdnoch(zapisy: DennyZapis[]) {
-  const tyzdne = [
-    { nazov: "1.–5. 7.", od: "2026-07-01", do: "2026-07-05" },
-    { nazov: "6.–12. 7.", od: "2026-07-06", do: "2026-07-12" },
-    { nazov: "13.–19. 7.", od: "2026-07-13", do: "2026-07-19" },
-  ];
+  const mesiac = aktualnyMesiac();
+  const tyzdne = tyzdneVMesiaci(mesiac.rok, mesiac.mesiac);
   return tyzdne.map((tyzden) => {
     const hodiny = zapisy.reduce((suma, zapis) => {
       if (zapis.datum < tyzden.od || zapis.datum > tyzden.do || !zapis.do) return suma;

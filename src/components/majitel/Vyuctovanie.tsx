@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { NahladFotky } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
-import { sidloFirmy } from "@/config/firma";
+import { Prazdny } from "@/components/Prazdny";
+import { FileText } from "lucide-react";
 import { klucObdobia, obdobiaZakazky, obdobieIdPreDatum, zobrazAdresu } from "@/lib/data";
 import { datum, eur } from "@/lib/format";
 import { exportExcel, zostavFakturu } from "@/lib/faktura";
-import { DPH, DNES } from "@/lib/vypocty";
+import { DPH, dnes } from "@/lib/vypocty";
 
 export function Vyuctovanie() {
   const demo = useDemo();
@@ -26,6 +27,9 @@ export function Vyuctovanie() {
   const [pracaSpolu, setPracaSpolu] = useState(false);
   const [prilozitDoklady, setPrilozitDoklady] = useState(false);
 
+  if (!demo.zakazky.length) {
+    return <Prazdny ikona={FileText} text="Zatiaľ žiadne zákazky." akcia="Nová zákazka" href="/majitel/zakazky" />;
+  }
   if (!pripravene.length || !zakazka) {
     return (
       <div className="rounded-2xl bg-emerald-50 px-6 py-16 text-center">
@@ -46,6 +50,7 @@ export function Vyuctovanie() {
     specificke: demo.specificke,
     doklady: prilozitDoklady ? demo.doklady.map((doklad) => ({ ...doklad, prilozitKFakture: true })) : demo.doklady,
     pracaSpolu,
+    platitelDph: demo.firma.platitelDph,
   });
   const viacCasti = zakazka.casti.length > 1;
   const viacObdobi = aktivne.length > 1;
@@ -74,7 +79,7 @@ export function Vyuctovanie() {
     <div className="space-y-4">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Vyúčtovanie</h1>
-        <p className="text-stone-600">Jedno obdobie alebo viac naraz, jedna faktúra. DPH {Math.round(DPH * 100)} %.</p>
+        <p className="text-stone-600">Jedno obdobie alebo viac naraz, jedna faktúra.{demo.firma.platitelDph ? ` DPH ${Math.round(DPH * 100)} %.` : " Bez DPH."}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {pripravene.map((polozka) => (
@@ -113,13 +118,17 @@ export function Vyuctovanie() {
       <article id="faktura-nahled" className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-emerald-950/5 sm:p-8">
         <div className="flex flex-wrap justify-between gap-4">
           <div>
-            <img src="/brand/greenfactory-logo.png" alt="Green Factory" className="h-9 w-auto" />
-            <p className="mt-1 text-sm text-stone-500">IČO {sidloFirmy.ico} · DIČ {sidloFirmy.dic}</p>
-            <p className="text-xs text-stone-400">Ukážkové údaje</p>
+            <img src="/brand/greenfactory-logo.png" alt={demo.firma.nazov} className="h-9 w-auto" />
+            <p className="mt-2 text-sm font-semibold text-stone-800">{demo.firma.nazov}</p>
+            {demo.firma.adresa ? <p className="text-sm text-stone-500">{demo.firma.adresa}</p> : null}
+            <p className="text-sm text-stone-500">
+              {[demo.firma.ico && `IČO ${demo.firma.ico}`, demo.firma.dic && `DIČ ${demo.firma.dic}`, demo.firma.icDph && `IČ DPH ${demo.firma.icDph}`].filter(Boolean).join(" · ")}
+            </p>
+            {demo.firma.iban ? <p className="text-sm text-stone-500">{demo.firma.iban}</p> : null}
           </div>
           <div className="text-sm text-stone-600 sm:text-right">
             <p className="font-semibold text-stone-900">Faktúra</p>
-            <p>{datum(DNES)}</p>
+            <p>{datum(dnes())}</p>
             <p>Odberateľ: {zakazka.zakaznik}</p>
             <p>{zobrazAdresu(zakazka.adresa, demo.firma.region)}</p>
           </div>
@@ -158,7 +167,7 @@ export function Vyuctovanie() {
         ))}
         <div className="mt-4 ml-auto max-w-xs space-y-1 text-sm">
           <p className="flex justify-between"><span>Základ</span><span>{eur(faktura.zaklad)}</span></p>
-          <p className="flex justify-between"><span>DPH {Math.round(DPH * 100)} %</span><span>{eur(faktura.dph)}</span></p>
+          {demo.firma.platitelDph ? <p className="flex justify-between"><span>DPH {Math.round(DPH * 100)} %</span><span>{eur(faktura.dph)}</span></p> : <p className="text-stone-500">Nie sme platitelia DPH</p>}
           <p className="flex justify-between text-base font-semibold"><span>Spolu</span><span>{eur(faktura.spolu)}</span></p>
         </div>
         {faktura.fotky.length ? (

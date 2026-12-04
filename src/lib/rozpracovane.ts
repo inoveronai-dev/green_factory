@@ -1,6 +1,5 @@
-import { planDnes } from "@/data/demo";
 import type { BlokPrace, FotkaZaznam, JednotkaOdpadu } from "@/lib/types";
-import { DEMO_TERAZ, DNES } from "@/lib/vypocty";
+import { dnes, terazZaokruhlene } from "@/lib/vypocty";
 
 export type KrokZamestnanca =
   | "domov"
@@ -68,14 +67,15 @@ export interface Rozpracovane {
 }
 
 export function prazdneRozpracovane(): Rozpracovane {
+  const teraz = terazZaokruhlene();
   return {
     krok: "domov",
-    datum: DNES,
-    zakazkaId: planDnes.zakazkaId,
+    datum: dnes(),
+    zakazkaId: null,
     castId: "hlavna",
-    ludia: [...planDnes.kolegovia],
-    od: "7:30",
-    doCasu: DEMO_TERAZ,
+    ludia: [],
+    od: teraz,
+    doCasu: teraz,
     cinnosti: [],
     vlastnyText: "",
     material: [],
@@ -94,8 +94,8 @@ export function prazdneRozpracovane(): Rozpracovane {
     prestavkaMin: 0,
     rozdelenie: {},
     mnozstva: {},
-    aktualnyOd: "7:30",
-    aktualnyDo: DEMO_TERAZ,
+    aktualnyOd: teraz,
+    aktualnyDo: teraz,
     hotove: [],
     prestavkyDna: 0,
     prvyOd: null,

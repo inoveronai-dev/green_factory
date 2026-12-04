@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Receipt } from "lucide-react";
 import { DokladFormular } from "@/components/DokladFormular";
+import { Prazdny } from "@/components/Prazdny";
 import { NahladFotky, Zvacsenina } from "@/components/NahladFotky";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
@@ -39,6 +41,7 @@ export function Doklady() {
         </div>
         <Button onClick={() => setNovy(true)}>Pridať doklad</Button>
       </div>
+      {!demo.doklady.length && !novy ? <Prazdny ikona={Receipt} text="Zatiaľ žiadne doklady." akcia="Pridať doklad" onClick={() => setNovy(true)} /> : null}
       {novy ? (
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-emerald-950/5">
           <DokladFormular

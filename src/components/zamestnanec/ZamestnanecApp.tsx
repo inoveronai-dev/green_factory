@@ -43,11 +43,11 @@ import {
   type KrokZamestnanca,
   type Rozpracovane,
 } from "@/context/DemoProvider";
-import { cinnosti, dniMesiaca, indexPondelok, jednotkyOdpadu, kategorijeMaterialu, menoLudi, nazovMesiaca, noveId, planDnes, posunDen, ulozFotku, zakazka, zmensiFotku, zobrazAdresu } from "@/lib/data";
+import { cinnosti, dniMesiaca, indexPondelok, jednotkyOdpadu, kategorijeMaterialu, menoLudi, nazovMesiaca, noveId, posunDen, ulozFotku, zakazka, zmensiFotku, zobrazAdresu } from "@/lib/data";
 import { chybaZapisuZamestnanca, zapisDoHistorie } from "@/lib/data/pravidla";
 import { cas, datum, denVTyzdniVelky, eur, minutyAkoText } from "@/lib/format";
 import type { BlokPrace, CinnostDef, DennyZapis, FotkaZaznam, JednotkaOdpadu } from "@/lib/types";
-import { blokMinuty, casZMinut, DEMO_TERAZ, DNES, hodinyZMinut, minutyCasu, trvanieMinuty } from "@/lib/vypocty";
+import { aktualnyMesiac, blokMinuty, casZMinut, dnes, hodinyZMinut, minutyCasu, terazZaokruhlene, trvanieMinuty, tyzdneVMesiaci } from "@/lib/vypocty";
 import { cn } from "@/lib/utils";
 
 const ikony: Record<string, typeof Leaf> = {
@@ -93,7 +93,7 @@ function blokZoStavu(stav: Rozpracovane): BlokPrace {
         }));
   const bezRozpisu = stav.bezRozpisu || cinnostiZapis.length === 0;
   return {
-    zakazkaId: stav.zakazkaId ?? planDnes.zakazkaId,
+    zakazkaId: stav.zakazkaId ?? "",
     castId: stav.castId ?? "hlavna",
     cinnosti: cinnostiZapis,
     material: stav.material.filter((polozka) => polozka.mnozstvo > 0),
@@ -126,22 +126,40 @@ export function ZamestnanecApp() {
   const nastav = demo.nastavRozpracovane;
   const [hladanie, setHladanie] = useState("");
   const [hladanieMaterialu, setHladanieMaterialu] = useState("");
-  const [volnoOd, setVolnoOd] = useState("2026-07-20");
-  const [volnoDo, setVolnoDo] = useState("2026-07-20");
+  const [volnoOd, setVolnoOd] = useState(() => posunDen(dnes(), 1));
+  const [volnoDo, setVolnoDo] = useState(() => posunDen(dnes(), 1));
   const [typVolna, setTypVolna] = useState<"den" | "viac_dni" | "cast_dna">("den");
   const [casVolnaOd, setCasVolnaOd] = useState("12:00");
   const [casVolnaDo, setCasVolnaDo] = useState("16:00");
   const [dovodVolna, setDovodVolna] = useState("");
-  const [mesiacKal, setMesiacKal] = useState({ rok: 2026, mesiac: 7 });
+  const [mesiacKal, setMesiacKal] = useState(() => {
+    const mesiac = aktualnyMesiac();
+    return { rok: mesiac.rok, mesiac: mesiac.mesiac };
+  });
+  const [menu, setMenu] = useState(false);
+  const [casTeraz, setCasTeraz] = useState(() => terazZaokruhlene());
   const [popisFotky, setPopisFotky] = useState("");
   const [navratDokladu, setNavratDokladu] = useState<KrokZamestnanca>("domov");
   const [jednotkyOdpad, setJednotkyOdpad] = useState<Record<string, JednotkaOdpadu>>({});
   const [zvacsena, setZvacsena] = useState<string | null>(null);
 
+  const ja = demo.pouzivatel;
+  const jaId = ja?.id ?? "";
+  const jaMeno = ja?.meno ?? "";
+  const jaInic = demo.zamestnanci.find((osoba) => osoba.id === jaId)?.iniciály ?? "–";
+  const aktivni = demo.zamestnanci.filter((osoba) => osoba.aktivny !== false);
+  const dnesIso = dnes();
+  const mojPlan = demo.teren.find((zaznam) => zaznam.plan && zaznam.ludia.includes(jaId) && (zaznam.datum ?? dnesIso) === dnesIso);
+
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector("[data-dennik-scroll]")?.scrollTo(0, 0);
   }, [stav.krok]);
+
+  useEffect(() => {
+    const casovac = window.setInterval(() => setCasTeraz(terazZaokruhlene()), 15000);
+    return () => window.clearInterval(casovac);
+  }, []);
 
   function krok(dalsi: KrokZamestnanca) {
     nastav((aktual) => ({ ...aktual, krok: dalsi }));
@@ -153,12 +171,12 @@ export function ZamestnanecApp() {
       krok("den");
       return;
     }
-    const novy = zapisDoHistorie(uprava({ ...povodny, bloky: povodny.bloky.map((blok) => ({ ...blok })) }), "Marek", popis);
+    const novy = zapisDoHistorie(uprava({ ...povodny, bloky: povodny.bloky.map((blok) => ({ ...blok })) }), jaMeno, popis);
     if (povodny.stav === "schvalene") {
       demo.ulozZiadost({
         id: `ziadost-${Date.now().toString(36)}`,
         zapisId: povodny.id,
-        zamestnanecId: "marek",
+        zamestnanecId: jaId,
         kedy: new Date().toISOString(),
         povodny,
         novy,
@@ -221,9 +239,19 @@ export function ZamestnanecApp() {
             <span className="block truncate text-xs text-stone-500">Green Factory</span>
           </span>
         </div>
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-semibold text-white">
-          MA
-        </span>
+        <div className="relative">
+          <button type="button" onClick={() => setMenu((hodnota) => !hodnota)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-semibold text-white">
+            {jaInic}
+          </button>
+          {menu ? (
+            <div className="absolute right-0 top-12 z-20 w-52 rounded-2xl bg-white p-3 text-left shadow-lg ring-1 ring-stone-200">
+              <p className="font-semibold">{jaMeno}</p>
+              <button type="button" onClick={() => demo.odhlasit()} className="mt-2 w-full rounded-xl bg-stone-100 px-3 py-2 text-left text-base font-semibold">
+                Odhlásiť sa
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -238,12 +266,15 @@ export function ZamestnanecApp() {
   }
 
   function Domov() {
-    const plan = zakazka(planDnes.zakazkaId);
-    const odoslany = demo.zapisy.find((zapis) => zapis.datum === DNES && zapis.zapisal === "marek" && zapis.do);
+    const plan = mojPlan ? zakazka(mojPlan.zakazkaId) : undefined;
+    const odoslany = demo.zapisy.find((zapis) => zapis.datum === dnesIso && zapis.zapisal === jaId && zapis.do);
+    const maZakazky = zakazky.some((polozka) => polozka.stav !== "hotovo");
+    const hodina = new Date().getHours();
+    const pozdrav = hodina < 11 ? "Dobré ráno" : hodina < 18 ? "Dobrý deň" : "Dobrý večer";
     return (
       <div className="flex flex-1 flex-col px-4 py-5">
-        <p className="text-base text-stone-500">{denVTyzdniVelky(DNES)} {datum(DNES)}</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Dobré ráno, Marek 👋</h1>
+        <p className="text-base text-stone-500">{denVTyzdniVelky(dnesIso)} {datum(dnesIso)}</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{pozdrav}, {jaMeno.split(" ")[0]} 👋</h1>
         <button
           type="button"
           onClick={() => demo.setOffline(!demo.offline)}
@@ -252,7 +283,11 @@ export function ZamestnanecApp() {
           {demo.offline ? <WifiOff className="h-4 w-4" /> : <Wifi className="h-4 w-4" />}
           {demo.offline ? "Bez signálu – uloží sa a odošle neskôr" : "Signál je v poriadku"}
         </button>
-        {odoslany ? (
+        {!maZakazky ? (
+          <section className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-emerald-950/5">
+            <p className="text-lg font-semibold">Zatiaľ nemáš žiadne zákazky. Administrátor ich pridá.</p>
+          </section>
+        ) : odoslany ? (
           <section className="mt-5 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
             <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Dnes je odoslané</p>
             <h2 className="mt-1 text-2xl font-semibold leading-tight">Majiteľ to skontroluje</h2>
@@ -261,23 +296,27 @@ export function ZamestnanecApp() {
               {odoslany.do ? ` · ${cas(odoslany.od)}–${cas(odoslany.do)}` : ""}
             </p>
           </section>
-        ) : (
+        ) : plan ? (
           <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-emerald-950/5">
             <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Dnes máš naplánované</p>
-            <h2 className="mt-1 text-2xl font-semibold leading-tight">{plan?.nazov}</h2>
+            <h2 className="mt-1 text-2xl font-semibold leading-tight">{plan.nazov}</h2>
             <p className="mt-2 flex items-start gap-2 text-base text-stone-600">
               <MapPin className="mt-1 h-4 w-4 shrink-0" />
-              {plan ? zobrazAdresu(plan.adresa, demo.firma.region) : ""}
+              {zobrazAdresu(plan.adresa, demo.firma.region)}
             </p>
-            <p className="mt-2 flex items-center gap-2 text-base text-stone-600">
-              <Users className="h-4 w-4" />
-              S tebou ide {menoLudi(planDnes.kolegovia)}
-            </p>
+            {mojPlan && mojPlan.ludia.some((id) => id !== jaId) ? (
+              <p className="mt-2 flex items-center gap-2 text-base text-stone-600">
+                <Users className="h-4 w-4" />
+                S tebou ide {menoLudi(mojPlan.ludia.filter((id) => id !== jaId))}
+              </p>
+            ) : null}
           </section>
-        )}
-        <Button size="xl" className="mt-5 w-full" variant={odoslany ? "outline" : "default"} onClick={() => krok("kde")}>
-          {odoslany ? "Začať ďalšiu zákazku" : "Začať prácu"}
-        </Button>
+        ) : null}
+        {maZakazky ? (
+          <Button size="xl" className="mt-5 w-full" variant={odoslany ? "outline" : "default"} onClick={() => krok("kde")}>
+            {odoslany ? "Začať ďalšiu zákazku" : "Začať prácu"}
+          </Button>
+        ) : null}
         <div className="mt-3 grid gap-2">
           <Button variant="outline" size="lg" className="w-full" onClick={() => krok("kalendar")}>Môj kalendár</Button>
           <Button variant="outline" size="lg" className="w-full" onClick={() => krok("mesiac")}>Môj mesiac</Button>
@@ -292,7 +331,7 @@ export function ZamestnanecApp() {
   function Naposledy() {
     const videne = new Set<string>();
     const posledne = demo.zapisy
-      .filter((zapis) => zapis.ludia.includes("marek"))
+      .filter((zapis) => zapis.ludia.includes(jaId))
       .slice()
       .sort((a, b) => b.datum.localeCompare(a.datum) || b.od.localeCompare(a.od))
       .flatMap((zapis) => zapis.bloky.map((blok) => ({ zapis, blok })))
@@ -319,10 +358,10 @@ export function ZamestnanecApp() {
                   nastav({
                     ...prazdneRozpracovane(),
                     krok: "odkedy",
-                    datum: DNES,
+                    datum: dnesIso,
                     zakazkaId: blok.zakazkaId,
                     castId: blok.castId ?? "hlavna",
-                    ludia: zapis.ludia.filter((id) => id !== "marek"),
+                    ludia: zapis.ludia.filter((id) => id !== jaId),
                   })
                 }
               >
@@ -337,11 +376,12 @@ export function ZamestnanecApp() {
 
   function Kde() {
     const zoznam = zakazky.filter((polozka) => {
+      if (polozka.stav === "hotovo") return false;
       const text = `${polozka.nazov} ${polozka.zakaznik} ${polozka.adresa}`.toLowerCase();
       return text.includes(hladanie.toLowerCase());
     });
-    const planovana = zoznam.find((polozka) => polozka.id === planDnes.zakazkaId);
-    const ostatne = zoznam.filter((polozka) => polozka.id !== planDnes.zakazkaId);
+    const planovana = zoznam.find((polozka) => polozka.id === mojPlan?.zakazkaId);
+    const ostatne = zoznam.filter((polozka) => polozka.id !== mojPlan?.zakazkaId);
     const karty = planovana ? [planovana, ...ostatne] : ostatne;
 
     return (
@@ -358,8 +398,9 @@ export function ZamestnanecApp() {
           />
         </label>
         <div className="mt-4 grid gap-3">
+          {!karty.length ? <p className="text-base text-stone-600">Zatiaľ nemáš žiadne zákazky. Administrátor ich pridá.</p> : null}
           {karty.map((polozka) => {
-            const plan = polozka.id === planDnes.zakazkaId;
+            const plan = polozka.id === mojPlan?.zakazkaId;
             const vybrata = stav.zakazkaId === polozka.id;
             return (
               <button
@@ -417,7 +458,7 @@ export function ZamestnanecApp() {
   }
 
   function Kto() {
-    const kolegovia = zamestnanci.filter((osoba) => osoba.id !== "marek");
+    const kolegovia = aktivni.filter((osoba) => osoba.id !== jaId);
     return (
       <div className="flex min-h-full flex-col px-4 py-5">
         <Spat na="kde" />
@@ -494,16 +535,17 @@ export function ZamestnanecApp() {
           onClick={() => {
             nastav((aktual) => {
               const prvy = aktual.hotove.length === 0;
-              const od = prvy ? aktual.od : aktual.od;
+              const od = aktual.od;
+              const teraz = terazZaokruhlene();
               const doCasu = prvy
-                ? minutyCasu(od) < minutyCasu(DEMO_TERAZ)
-                  ? DEMO_TERAZ
-                  : posun(od, 120)
+                ? minutyCasu(od) < minutyCasu(teraz)
+                  ? teraz
+                  : posun(od, 15)
                 : minutyCasu(aktual.doCasu) > minutyCasu(od)
                   ? aktual.doCasu
                   : posun(od, 60);
-              demo.nastavTerenMarek({
-                zakazkaId: aktual.zakazkaId ?? planDnes.zakazkaId,
+              demo.nastavTeren({
+                zakazkaId: aktual.zakazkaId ?? mojPlan?.zakazkaId ?? "",
                 ludia: aktual.ludia,
                 od,
               });
@@ -519,7 +561,8 @@ export function ZamestnanecApp() {
 
   function Praca() {
     const nazov = zakazka(stav.zakazkaId ?? "")?.nazov ?? "Zákazka";
-    const trvanie = Math.max(0, trvanieMinuty(stav.od, stav.doCasu, 0));
+    const koniecBehu = minutyCasu(casTeraz) > minutyCasu(stav.od) ? casTeraz : stav.od;
+    const trvanie = Math.max(0, trvanieMinuty(stav.od, koniecBehu, 0));
     const rychle = [
       { kluc: "cestaMin" as const, nazov: "Cesta", ikona: Truck },
       { kluc: "dovozMin" as const, nazov: "Dovoz materiálu", ikona: Package },
@@ -531,9 +574,6 @@ export function ZamestnanecApp() {
         <p className="text-base text-stone-500">Na zákazke</p>
         <p className="text-4xl font-semibold tracking-tight">{minutyAkoText(trvanie)}</p>
         <h1 className="mt-1 text-2xl font-semibold leading-tight">{nazov}</h1>
-        {stav.hotove.length === 0 ? (
-          <p className="mt-2 text-sm text-stone-500">Aby ste nemuseli čakať, ukážkový čas je {cas(DEMO_TERAZ)}.</p>
-        ) : null}
         <div className="mt-5 grid grid-cols-2 gap-3">
           <VelkaVolba ikona={Scissors} nazov="Čo robíte?" na={() => krok("cinnosti")} pocet={stav.cinnosti.length} />
           <VelkaVolba ikona={Package} nazov="Materiál" na={() => krok("material")} pocet={stav.material.filter((p) => p.mnozstvo > 0).length} />
@@ -568,9 +608,9 @@ export function ZamestnanecApp() {
           className="mt-5 w-full"
           onClick={() =>
             nastav((aktual) => {
-              const navrh = Math.max(minutyCasu(aktual.od), minutyCasu(DEMO_TERAZ));
+              const navrh = Math.max(minutyCasu(aktual.od) + 15, minutyCasu(terazZaokruhlene()));
               const doCasu = casZMinut(navrh);
-              return { ...aktual, doCasu, aktualnyDo: DEMO_TERAZ, krok: "odchodCas" };
+              return { ...aktual, doCasu, aktualnyDo: terazZaokruhlene(), krok: "odchodCas" };
             })
           }
         >
@@ -1019,7 +1059,7 @@ export function ZamestnanecApp() {
             </button>
           </li>
         </ol>
-        <p className="mt-4 text-base text-stone-600">Partia: Marek{stav.ludia.length ? `, ${menoLudi(stav.ludia)}` : ""}</p>
+        <p className="mt-4 text-base text-stone-600">Partia: {jaMeno}{stav.ludia.length ? `, ${menoLudi(stav.ludia)}` : ""}</p>
         <Button size="xl" className="mt-5 w-full" onClick={odoslat}>
           Odoslať na kontrolu
         </Button>
@@ -1071,12 +1111,12 @@ export function ZamestnanecApp() {
     const bloky = stav.hotove.length ? stav.hotove : [blokZoStavu(stav)];
     const od = stav.prvyOd ?? stav.od;
     const prestavka = stav.prestavkyDna + stav.prestavkaMin;
-    const ludia = ["marek", ...stav.ludia.filter((id) => id !== "marek")];
+    const ludia = [jaId, ...stav.ludia.filter((id) => id !== jaId)];
     const zaklad = {
-      id: stav.doplnaZapisId ?? `z-demo-${stav.datum}-marek-${Date.now().toString(36)}`,
+      id: stav.doplnaZapisId ?? `z-${stav.datum}-${jaId}-${Date.now().toString(36)}`,
       datum: stav.datum,
       ludia,
-      zapisal: "marek",
+      zapisal: jaId,
       stav: "na_kontrolu" as const,
       od,
       do: stav.doCasu,
@@ -1088,7 +1128,7 @@ export function ZamestnanecApp() {
       povodny
         ? { ...povodny, ...zaklad, id: povodny.id, stav: povodny.stav, bloky: [...povodny.bloky, ...bloky], historia: povodny.historia }
         : zaklad,
-      "Marek",
+      jaMeno,
       povodny ? "Doplnil zápis" : "Odoslal zápis",
     );
     const chyba = chybaZapisuZamestnanca(
@@ -1105,7 +1145,7 @@ export function ZamestnanecApp() {
       demo.ulozZiadost({
         id: `ziadost-${Date.now().toString(36)}`,
         zapisId: povodny.id,
-        zamestnanecId: "marek",
+        zamestnanecId: jaId,
         kedy: new Date().toISOString(),
         povodny,
         novy,
@@ -1116,23 +1156,20 @@ export function ZamestnanecApp() {
       demo.pridatZapis(novy);
       demo.ukazToast("Zápis je odoslaný");
     }
-    if (stav.datum === DNES) demo.nastavTerenMarek("hotovo");
+    if (stav.datum === dnesIso) demo.nastavTeren("hotovo");
     nastav((aktual) => ({ ...aktual, krok: "odoslane" }));
   }
 
   function MojMesiac() {
-    const moje = demo.zapisy.filter((zapis) => zapis.ludia.includes("marek") && zapis.datum >= "2026-07-01" && zapis.datum <= DNES && zapis.do);
-    const tyzdne = [
-      { nazov: "1.–5. 7.", od: "2026-07-01", do: "2026-07-05" },
-      { nazov: "6.–12. 7.", od: "2026-07-06", do: "2026-07-12" },
-      { nazov: "13.–19. 7.", od: "2026-07-13", do: "2026-07-19" },
-    ];
-    const chybapiatok = !demo.zapisy.some((zapis) => zapis.datum === "2026-07-10" && zapis.ludia.includes("marek"));
+    const mesiac = aktualnyMesiac();
+    const moje = demo.zapisy.filter((zapis) => zapis.ludia.includes(jaId) && zapis.datum >= mesiac.od && zapis.datum <= dnesIso && zapis.do);
+    const tyzdne = tyzdneVMesiaci(mesiac.rok, mesiac.mesiac).filter((tyzden) => tyzden.od <= dnesIso);
+    const chybaDen = dniMesiaca(mesiac.rok, mesiac.mesiac).find((den) => den <= dnesIso && denVTyzdniVelky(den) !== "Sobota" && denVTyzdniVelky(den) !== "Nedeľa" && !demo.zapisy.some((zapis) => zapis.datum === den && zapis.ludia.includes(jaId) && zapis.do));
     return (
       <div className="px-4 py-5">
         <Spat na="domov" />
         <h1 className="text-3xl font-semibold">Môj mesiac</h1>
-        <p className="mt-1 text-base text-stone-500">Júl 2026</p>
+        <p className="mt-1 text-base text-stone-500">{nazovMesiaca(mesiac.rok, mesiac.mesiac)}</p>
         <div className="mt-4 space-y-3">
           {tyzdne.map((tyzden) => {
             const hodiny = moje
@@ -1146,9 +1183,9 @@ export function ZamestnanecApp() {
             );
           })}
         </div>
-        {chybapiatok ? (
+        {chybaDen ? (
           <div className="mt-4 rounded-2xl bg-orange-50 p-4 text-orange-950 ring-1 ring-orange-200">
-            <p className="font-semibold">Chýba ti zápis za piatok 10. 7.</p>
+            <p className="font-semibold">Chýba ti zápis za {denVTyzdniVelky(chybaDen).toLowerCase()} {datum(chybaDen)}.</p>
             <Button className="mt-3 w-full" size="lg" onClick={() => krok("doplnit")}>Doplniť</Button>
           </div>
         ) : null}
@@ -1157,47 +1194,15 @@ export function ZamestnanecApp() {
   }
 
   function DoplnitDen() {
-    const jana = demo.zapisy.find((zapis) => zapis.id === "z-0710-jana");
-    const uzMa = demo.zapisy.some((zapis) => zapis.id === "z-0710-marek");
-    const dni = Array.from({ length: 13 }, (_, index) => `2026-07-${(index + 1).toString().padStart(2, "0")}`).filter(
-      (den) => !demo.zapisy.some((zapis) => zapis.datum === den && zapis.ludia.includes("marek")),
-    );
+    const dni = Array.from({ length: demo.nastavenia.maxDniSpat + 1 }, (_, index) => posunDen(dnesIso, -index))
+      .filter((den) => !demo.zapisy.some((zapis) => zapis.datum === den && zapis.ludia.includes(jaId) && zapis.do));
     return (
       <div className="px-4 py-5">
         <Spat na="domov" />
         <h1 className="text-3xl font-semibold">Doplniť iný deň</h1>
-        {jana && !uzMa ? (
-          <section className="mt-4 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
-            <p className="text-sm font-semibold uppercase tracking-wide text-emerald-800">Skopírovať deň od kolegu</p>
-            <p className="mt-1 font-semibold">Jana zapísala piatok 10. 7.</p>
-            <p className="text-base text-stone-600">Novákovci, kosenie a obruba. Stačí potvrdiť.</p>
-            <Button
-              size="lg"
-              className="mt-3 w-full"
-              onClick={() => {
-                demo.pridatZapis({
-                  ...jana,
-                  id: "z-0710-marek",
-                  ludia: ["marek"],
-                  zapisal: "marek",
-                  stav: "na_kontrolu",
-                  bloky: jana.bloky.map((blok) => ({
-                    ...blok,
-                    cinnosti: blok.cinnosti.map((cinnost) => ({ ...cinnost })),
-                    material: blok.material.map((polozka) => ({ ...polozka })),
-                    stroje: blok.stroje.map((stroj) => ({ ...stroj })),
-                  })),
-                });
-                demo.ukazToast("Piatok je doplnený a čaká na kontrolu");
-                krok("domov");
-              }}
-            >
-              Použiť Janin deň
-            </Button>
-          </section>
-        ) : null}
+        <p className="mt-2 text-base text-stone-600">Najviac {demo.nastavenia.maxDniSpat} dní dozadu.</p>
         <div className="mt-4 grid gap-2">
-          {dni.map((den) => (
+          {dni.length ? dni.map((den) => (
             <button
               key={den}
               type="button"
@@ -1213,9 +1218,8 @@ export function ZamestnanecApp() {
               className="min-h-14 rounded-2xl bg-white px-4 text-left font-semibold ring-1 ring-stone-200"
             >
               {denVTyzdniVelky(den)} {datum(den)}
-              {den === "2026-07-10" ? <span className="mt-0.5 block text-sm font-medium text-orange-700">Chýba zápis</span> : null}
             </button>
-          ))}
+          )) : <p className="text-base text-stone-500">V tomto rozsahu nemáš žiadny deň bez zápisu.</p>}
         </div>
       </div>
     );
@@ -1337,7 +1341,7 @@ export function ZamestnanecApp() {
     return (
       <div className="px-4 py-5">
         <DokladFormular
-          kto="marek"
+          kto={jaId}
           predvolenaZakazkaId={stav.zakazkaId}
           predvolenaCastId={stav.castId}
           onZrusit={() => krok(navratDokladu)}
@@ -1393,7 +1397,7 @@ export function ZamestnanecApp() {
   function MojKalendar() {
     const dni = dniMesiaca(mesiacKal.rok, mesiacKal.mesiac);
     const prazdne = indexPondelok(dni[0] ?? `${mesiacKal.rok}-01-01`);
-    const moje = demo.zapisy.filter((zapis) => zapis.ludia.includes("marek"));
+    const moje = demo.zapisy.filter((zapis) => zapis.ludia.includes(jaId));
     return (
       <div className="px-4 py-5">
         <Spat na="domov" />
@@ -1409,7 +1413,7 @@ export function ZamestnanecApp() {
           {Array.from({ length: prazdne }, (_, index) => <div key={`p-${index}`} />)}
           {dni.map((den) => {
             const zakazkyDna = [...new Set(moje.filter((zapis) => zapis.datum === den).flatMap((zapis) => zapis.bloky.map((blok) => blok.zakazkaId)))];
-            const jeDnes = den === DNES;
+            const jeDnes = den === dnesIso;
             return (
               <button
                 key={den}
@@ -1432,8 +1436,8 @@ export function ZamestnanecApp() {
   }
 
   function DenKalendara() {
-    const den = stav.denKalendara ?? DNES;
-    const zapisyDna = demo.zapisy.filter((zapis) => zapis.datum === den && zapis.ludia.includes("marek"));
+    const den = stav.denKalendara ?? dnesIso;
+    const zapisyDna = demo.zapisy.filter((zapis) => zapis.datum === den && zapis.ludia.includes(jaId));
     function stavText(hodnota: string) {
       if (hodnota === "schvalene") return "Schválené";
       if (hodnota === "rozpracovane") return "Rozpracované";
@@ -1460,8 +1464,8 @@ export function ZamestnanecApp() {
                     ))}
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <Button size="sm" onClick={() => nastav((aktual) => ({ ...aktual, doplnaZapisId: zapis.id, datum: den, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== "marek"), fotky: [], material: [], odpad: [], krok: "doplnenie" }))}>Doplniť</Button>
-                    <Button size="sm" variant="outline" onClick={() => nastav({ ...prazdneRozpracovane(), krok: "odkedy", datum: DNES, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== "marek") })}>Pokračovať dnes</Button>
+                    <Button size="sm" onClick={() => nastav((aktual) => ({ ...aktual, doplnaZapisId: zapis.id, datum: den, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== jaId), fotky: [], material: [], odpad: [], krok: "doplnenie" }))}>Doplniť</Button>
+                    <Button size="sm" variant="outline" onClick={() => nastav({ ...prazdneRozpracovane(), krok: "odkedy", datum: dnesIso, zakazkaId: blok.zakazkaId, castId: blok.castId ?? "hlavna", ludia: zapis.ludia.filter((id) => id !== jaId) })}>Pokračovať dnes</Button>
                   </div>
                 </div>
               ))}
@@ -1470,7 +1474,7 @@ export function ZamestnanecApp() {
             <p className="text-stone-600">V tento deň nemáš zápis.</p>
           )}
         </div>
-        {den <= DNES ? (
+        {den <= dnesIso ? (
           <Button className="mt-4 w-full" size="lg" onClick={() => nastav((aktual) => ({ ...prazdneRozpracovane(), krok: "kde", datum: den, doplnaZapisId: null }))}>Pridať zápis</Button>
         ) : (
           <p className="mt-4 text-sm text-stone-500">Budúce dni sa zapísať nedajú.</p>
@@ -1583,7 +1587,7 @@ export function ZamestnanecApp() {
   }
 
   function NahlasitVolno() {
-    const najblizsi = posunDen(DNES, 1);
+    const najblizsi = posunDen(dnesIso, 1);
     const casy = Array.from({ length: 56 }, (_, index) => casZMinut(6 * 60 + index * 15));
     return (
       <div className="px-4 py-5">
@@ -1628,8 +1632,8 @@ export function ZamestnanecApp() {
             const odDna = typVolna === "viac_dni" && volnoOd > volnoDo ? volnoDo : volnoOd;
             const doDna = typVolna === "viac_dni" ? (volnoOd > volnoDo ? volnoOd : volnoDo) : volnoOd;
             demo.pridatVolno({
-              id: `v-marek-${odDna}-${typVolna}`,
-              zamestnanecId: "marek",
+              id: `v-${jaId}-${odDna}-${typVolna}`,
+              zamestnanecId: jaId,
               typ: typVolna,
               od: odDna,
               do: doDna,

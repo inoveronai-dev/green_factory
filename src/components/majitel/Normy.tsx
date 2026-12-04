@@ -1,13 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Ruler } from "lucide-react";
+import { Prazdny } from "@/components/Prazdny";
 import { FAKTURACNA_SADZBA_PONUKY } from "@/lib/data";
-import { useVypocty } from "@/context/DemoProvider";
+import { useDemo, useVypocty } from "@/context/DemoProvider";
 import { eur, hodinyTabulka } from "@/lib/format";
 import { hodinyPonuky } from "@/lib/vypocty";
 
 export function Normy() {
+  const demo = useDemo();
   const { normy } = useVypocty();
+  const maZapisaneMnozstvo = demo.zapisy.some((zapis) =>
+    zapis.bloky.some((blok) => blok.cinnosti.some((polozka) => (polozka.mnozstvo ?? 0) > 0)),
+  );
   const [mnozstva, setMnozstva] = useState<Record<string, number>>({
     kosenie: 800,
     obruba: 40,
@@ -31,6 +37,9 @@ export function Normy() {
         <h1 className="text-3xl font-semibold tracking-tight">Koľko čo priemerne trvá</h1>
         <p className="mt-1 text-stone-600">Priemer zo zápisov vašich zamestnancov.</p>
       </div>
+      {!maZapisaneMnozstvo ? (
+        <Prazdny ikona={Ruler} text="Normy sa začnú počítať, keď zamestnanci zapíšu prvé činnosti s množstvom." />
+      ) : null}
       <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-emerald-950/5">
         <table className="w-full min-w-[520px] text-left text-sm">
           <thead className="text-stone-500">

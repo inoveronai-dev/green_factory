@@ -38,6 +38,7 @@ export function zostavFakturu(vstup: {
   specificke: SpecifickaPraca[];
   doklady: Doklad[];
   pracaSpolu: boolean;
+  platitelDph?: boolean;
 }): Faktura {
   const { zakazka } = vstup;
   const vybrane = new Set(vstup.obdobia);
@@ -233,7 +234,7 @@ export function zostavFakturu(vstup: {
 
   const riadky = fakturaObdobia.flatMap((obdobie) => obdobie.casti.flatMap((cast) => cast.skupiny.flatMap((skupinaRiadkov) => skupinaRiadkov.riadky)));
   const zaklad = zaokruhli(riadky.reduce((suma, riadok) => suma + riadok.spolu, 0));
-  const dph = zaokruhli(zaklad * DPH);
+  const dph = zaokruhli(zaklad * (vstup.platitelDph === false ? 0 : DPH));
   const fotky = bloky.flatMap(({ blok }) => (blok.fotky ?? []).filter((fotka) => fotka.kFakture));
   const doklady = vstup.doklady.filter((doklad) => doklad.prilozitKFakture && doklad.rozdelenie.some((podiel) => podiel.zakazkaId === zakazka.id));
   return {

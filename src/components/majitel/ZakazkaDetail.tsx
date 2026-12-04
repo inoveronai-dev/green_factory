@@ -222,6 +222,18 @@ function NastavenieZakazky({
     <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
       <h2 className="font-semibold">Nastavenie zákazky</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-semibold">Názov
+          <input value={zakazka.nazov} onChange={(event) => uloz({ nazov: event.target.value, nazovKratky: event.target.value })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        </label>
+        <label className="text-sm font-semibold">Zákazník
+          <input value={zakazka.zakaznik} onChange={(event) => uloz({ zakaznik: event.target.value })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        </label>
+        <label className="text-sm font-semibold sm:col-span-2">Adresa
+          <input value={zakazka.adresa} onChange={(event) => uloz({ adresa: event.target.value })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        </label>
+        <label className="text-sm font-semibold">Plánované hodiny
+          <input type="number" min={0} value={zakazka.planovaneHodiny} onChange={(event) => uloz({ planovaneHodiny: Number(event.target.value) })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        </label>
         <label className="text-sm font-semibold">Vyúčtovanie
           <select value={zakazka.vyuctovanie} onChange={(event) => uloz({ vyuctovanie: event.target.value as Zakazka["vyuctovanie"] })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200">
             <option value="mesacne">Mesačne</option>
@@ -237,6 +249,11 @@ function NastavenieZakazky({
           Účtovať stroje zákazníkovi
         </label>
       </div>
+      {zakazka.stav === "hotovo" ? (
+        <p className="mt-3 text-sm font-semibold text-stone-500">Zákazka je ukončená a zamestnancom sa nezobrazuje.</p>
+      ) : (
+        <Button type="button" variant="outline" className="mt-3" onClick={() => uloz({ stav: "hotovo" })}>Ukončiť zákazku</Button>
+      )}
       <div className="mt-4">
         <p className="text-sm font-semibold">Časti</p>
         <ul className="mt-2 text-sm">

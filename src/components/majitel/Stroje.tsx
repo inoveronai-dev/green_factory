@@ -52,7 +52,7 @@ export function Stroje() {
             <p className="text-2xl font-semibold">{eur(NAKLAD_AVANT)}</p>
           </div>
           <div className="rounded-2xl bg-stone-50 p-4">
-            <p className="text-sm text-stone-500">Náklad v júli</p>
+            <p className="text-sm text-stone-500">Náklad v tomto mesiaci</p>
             <p className="text-2xl font-semibold">{eur(spoluMh * NAKLAD_AVANT)}</p>
           </div>
         </div>

@@ -1,26 +1,10 @@
-import {
-  cinnosti,
-  dnesVTerene,
-  material,
-  normyZaklad,
-  planDnes,
-  skupinyMaterialu,
-  stroje,
-  volnoPovodne,
-  zakazky,
-  zamestnanci,
-  zapisyPovodne,
-  ziadostiPovodne,
-  zobrazAdresu,
-  FAKTURACNA_SADZBA_PONUKY,
-  MARZA_PONUKY,
-  USATRENY_CAS,
-  NAKLAD_AVANT,
-} from "@/data/demo";
+import { administrator } from "@/lib/auth";
+import { doplnFirmu, predvolenaFirma } from "@/config/firma";
 import { prazdneRozpracovane, type Rozpracovane } from "@/lib/rozpracovane";
 import type {
   DennyZapis,
   Doklad,
+  FirmaNastavenie,
   MaterialPolozka,
   Nastavenia,
   OdpadSadzba,
@@ -33,8 +17,19 @@ import type {
   ZiadostOZmenu,
 } from "@/lib/types";
 import { dokladyPovodne, odpadPovodny, specifickePovodne } from "@/lib/data/katalogy";
+import {
+  dnesVTerene,
+  material,
+  stroje,
+  volnoPovodne,
+  zakazky,
+  zamestnanci,
+  zapisyPovodne,
+  ziadostiPovodne,
+  posunUkazkove,
+} from "@/lib/data/ukazkove";
 
-export const ULOZISKO = "dennik-prac-stav-v3";
+export const ULOZISKO = "dennik-prac-stav-v4";
 
 export interface AppStav {
   zapisy: DennyZapis[];
@@ -54,28 +49,56 @@ export interface AppStav {
   ziadosti: ZiadostOZmenu[];
   vyplatyStav: Record<string, "caka" | "skontrolovane" | "vyplatene">;
   nastavenia: Nastavenia;
+  firma: FirmaNastavenie;
 }
 
-export function pociatocnyStav(): AppStav {
+export function cistyStav(firma: FirmaNastavenie = predvolenaFirma, nastavenia: Nastavenia = { maxDniSpat: 14 }): AppStav {
   return {
-    zapisy: structuredClone(zapisyPovodne),
-    volno: structuredClone(volnoPovodne),
+    zapisy: [],
+    volno: [],
     vyuctovane: [],
     vyuctovaneObdobia: [],
     offline: false,
-    teren: structuredClone(dnesVTerene),
+    teren: [],
     rozpracovane: prazdneRozpracovane(),
-    doklady: structuredClone(dokladyPovodne),
-    zamestnanci: structuredClone(zamestnanci),
-    zakazky: structuredClone(zakazky),
+    doklady: [],
+    zamestnanci: [structuredClone(administrator)],
+    zakazky: [],
     material: structuredClone(material),
     odpad: structuredClone(odpadPovodny),
     stroje: structuredClone(stroje),
     specificke: structuredClone(specifickePovodne),
-    ziadosti: structuredClone(ziadostiPovodne),
+    ziadosti: [],
     vyplatyStav: {},
-    nastavenia: { maxDniSpat: 14 },
+    nastavenia,
+    firma: doplnFirmu(firma),
   };
+}
+
+export function vytvorUkazkovyStav(firma?: FirmaNastavenie, nastavenia?: Nastavenia): AppStav {
+  const posunute = posunUkazkove({
+    zapisy: zapisyPovodne,
+    volno: volnoPovodne,
+    teren: dnesVTerene,
+    doklady: dokladyPovodne,
+    zamestnanci,
+    zakazky,
+    ziadosti: ziadostiPovodne,
+  });
+  return {
+    ...cistyStav(firma, nastavenia),
+    zapisy: posunute.zapisy,
+    volno: posunute.volno,
+    teren: posunute.teren,
+    doklady: posunute.doklady,
+    zamestnanci: posunute.zamestnanci,
+    zakazky: posunute.zakazky,
+    ziadosti: posunute.ziadosti,
+  };
+}
+
+export function pociatocnyStav(): AppStav {
+  return vytvorUkazkovyStav();
 }
 
 let stav: AppStav = pociatocnyStav();
@@ -164,14 +187,18 @@ export function saveZapis(zapis: DennyZapis) {
 export function saveZamestnanec(osoba: Zamestnanec) {
   zmenStav((aktualny) => ({
     ...aktualny,
-    zamestnanci: aktualny.zamestnanci.map((polozka) => (polozka.id === osoba.id ? osoba : polozka)),
+    zamestnanci: aktualny.zamestnanci.some((polozka) => polozka.id === osoba.id)
+      ? aktualny.zamestnanci.map((polozka) => (polozka.id === osoba.id ? osoba : polozka))
+      : [...aktualny.zamestnanci, osoba],
   }));
 }
 
 export function saveZakazka(zaznam: Zakazka) {
   zmenStav((aktualny) => ({
     ...aktualny,
-    zakazky: aktualny.zakazky.map((polozka) => (polozka.id === zaznam.id ? zaznam : polozka)),
+    zakazky: aktualny.zakazky.some((polozka) => polozka.id === zaznam.id)
+      ? aktualny.zakazky.map((polozka) => (polozka.id === zaznam.id ? zaznam : polozka))
+      : [...aktualny.zakazky, zaznam],
   }));
 }
 
@@ -263,22 +290,31 @@ export function serializuj(aktualny: AppStav) {
     ziadosti: aktualny.ziadosti,
     vyplatyStav: aktualny.vyplatyStav,
     nastavenia: aktualny.nastavenia,
+    firma: aktualny.firma,
   };
 }
 
 export function zlucUlozene(raw: string): AppStav {
-  const zaklad = pociatocnyStav();
+  const zaklad = cistyStav();
   try {
     const data = JSON.parse(raw) as Partial<AppStav>;
     return {
       ...zaklad,
       ...data,
+      firma: doplnFirmu(data.firma),
       rozpracovane: { ...prazdneRozpracovane(), ...(data.rozpracovane ?? {}) },
       nastavenia: { ...zaklad.nastavenia, ...(data.nastavenia ?? {}) },
-      zamestnanci: data.zamestnanci?.length ? data.zamestnanci : zaklad.zamestnanci,
-      zakazky: data.zakazky?.length ? data.zakazky : zaklad.zakazky,
-      material: data.material?.length ? data.material : zaklad.material,
-      zapisy: data.zapisy?.length ? data.zapisy : zaklad.zapisy,
+      zamestnanci: data.zamestnanci ?? zaklad.zamestnanci,
+      zakazky: data.zakazky ?? zaklad.zakazky,
+      material: data.material ?? zaklad.material,
+      odpad: data.odpad ?? zaklad.odpad,
+      stroje: data.stroje ?? zaklad.stroje,
+      specificke: data.specificke ?? zaklad.specificke,
+      zapisy: data.zapisy ?? zaklad.zapisy,
+      doklady: data.doklady ?? zaklad.doklady,
+      volno: data.volno ?? zaklad.volno,
+      teren: data.teren ?? zaklad.teren,
+      ziadosti: data.ziadosti ?? zaklad.ziadosti,
     };
   } catch {
     return zaklad;
@@ -288,11 +324,11 @@ export function zlucUlozene(raw: string): AppStav {
 export {
   cinnosti,
   normyZaklad,
-  planDnes,
   skupinyMaterialu,
   zobrazAdresu,
+  posunUkazkovyDatum,
   FAKTURACNA_SADZBA_PONUKY,
   MARZA_PONUKY,
   USATRENY_CAS,
   NAKLAD_AVANT,
-};
+} from "@/lib/data/ukazkove";

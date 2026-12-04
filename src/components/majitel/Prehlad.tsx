@@ -4,11 +4,11 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { klucObdobia, obdobiaZakazky, zakazka, zamestnanec } from "@/lib/data";
+import { klucObdobia, nazovMesiaca, obdobiaZakazky, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
 import { zostavFakturu } from "@/lib/faktura";
 import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
 import type { Volno } from "@/lib/types";
-import { cerpaneDni, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
+import { aktualnyMesiac, cerpaneDni, dnes, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
 
 export function Prehlad() {
   const { firma, zapisy, teren, volno, vyuctovane, vyuctovaneObdobia, zakazky, zamestnanci, doklady, material, odpad, stroje, specificke } = useDemo();
@@ -45,8 +45,14 @@ export function Prehlad() {
   const mzdy = vyplaty.reduce((suma, vyplata) => suma + vyplata.hrubaMzda, 0);
   const horvath = vysledky.find((vysledok) => vysledok.zakazkaId === "horvath");
   const kovac = zakazky.find((polozka) => polozka.id === "kovac");
-  const tomasPiatok = zapisy.some((zapis) => zapis.datum === "2026-07-10" && zapis.ludia.includes("tomas"));
+  const mesiac = aktualnyMesiac();
+  const nazovMesiacaTeraz = nazovMesiaca(mesiac.rok, mesiac.mesiac).toLowerCase();
+  const piatokUkazky = posunUkazkovyDatum("2026-07-10");
+  const tomasJe = zamestnanci.some((osoba) => osoba.id === "tomas");
+  const tomasPiatok = !tomasJe || zapisy.some((zapis) => zapis.datum === piatokUkazky && zapis.ludia.includes("tomas"));
   const graf = hodinyPoTyzdnoch(zapisy.filter((zapis) => jeVJuli(zapis.datum)));
+  const grafMaData = graf.some((tyzden) => tyzden.hodiny > 0);
+  const terenDnes = teren.filter((zaznam) => !zaznam.datum || zaznam.datum === dnes());
   const maxHodiny = Math.max(1, ...vyplaty.map((vyplata) => vyplata.hodiny));
   const zoradeni = vyplaty
     .slice()
@@ -72,14 +78,14 @@ export function Prehlad() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-emerald-950">Dobrý deň, {firma.majitel}.</h1>
-        <p className="mt-1 text-lg text-stone-600">Takto vyzerá {firma.nazov} v júli.</p>
+        <p className="mt-1 text-lg text-stone-600">Takto vyzerá {firma.nazov} v {nazovMesiacaTeraz}.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <CisloKarta
-          nazov="Odpracované hodiny v júli"
+          nazov={`Odpracované hodiny v ${nazovMesiacaTeraz}`}
           hodnota={hodinyTabulka(schvaleneHodiny)}
           popis={cakaHodiny > 0 ? `${hodinyTabulka(cakaHodiny)} ešte čaká na schválenie` : "Všetko schválené"}
-          info="Súčet schválených hodín v júli. Čas sa počíta ako koniec − začiatok − prestávky."
+          info="Súčet schválených hodín v tomto mesiaci. Čas sa počíta ako koniec − začiatok − prestávky."
         />
         <CisloKarta
           nazov="Na kontrolu"
@@ -89,11 +95,11 @@ export function Prehlad() {
           href="/majitel/kontrola"
         />
         <CisloKarta
-          nazov="Zisk za júl"
+          nazov={`Zisk za ${nazovMesiacaTeraz}`}
           hodnota={eur(julovyZisk.zisk)}
           popis={`tržby ${eur(julovyZisk.trzba)} − náklady ${eur(julovyZisk.naklad)}`}
           ton={julovyZisk.zisk >= 0 ? "ok" : "bad"}
-          info="Zisk za júl = tržby za prácu, materiál, špecifické práce, doklady, odpad a účtované stroje − mzdy s odvodmi − nákup materiálu, dokladov a odpadu − náklad na stroje. Počítajú sa len schválené zápisy."
+          info="Zisk za tento mesiac = tržby za prácu, materiál, špecifické práce, doklady, odpad a účtované stroje − mzdy s odvodmi − nákup materiálu, dokladov a odpadu − náklad na stroje. Počítajú sa len schválené zápisy."
         />
         <CisloKarta
           nazov="Nevyúčtované"
@@ -103,11 +109,11 @@ export function Prehlad() {
           href="/majitel/vyuctovanie"
           riadky={nevyuctovane.slice(0, 3).map((polozka) => `${polozka.polozka.nazovKratky} ${eur(polozka.suma)}`)}
         />
-        <CisloKarta nazov="Mzdy za júl" hodnota={eur(mzdy)} popis="sumy na výplatu za júl" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov." />
+        <CisloKarta nazov={`Mzdy za ${nazovMesiacaTeraz}`} hodnota={eur(mzdy)} popis="sumy na výplatu za tento mesiac" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov do dneška." />
       </div>
 
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
-        <h2 className="text-lg font-semibold">Kto koľko pracoval v júli</h2>
+        <h2 className="text-lg font-semibold">Kto koľko pracoval v {nazovMesiacaTeraz}</h2>
         <ul className="mt-4 space-y-3">
           {zoradeni.map((riadok) => (
             <li key={riadok.zamestnanecId}>
@@ -134,8 +140,8 @@ export function Prehlad() {
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
           <h2 className="text-lg font-semibold">Dnes v teréne</h2>
-          <ul className="mt-3 divide-y divide-stone-100">
-            {teren.map((zaznam) => (
+          {terenDnes.length ? <ul className="mt-3 divide-y divide-stone-100">
+            {terenDnes.map((zaznam) => (
               <li key={zaznam.id} className="flex items-start justify-between gap-3 py-3">
                 <div>
                   <p className="font-semibold">{zaznam.ludia.map((id) => zamestnanec(id)?.meno).join(" a ")}</p>
@@ -149,7 +155,7 @@ export function Prehlad() {
                 </span>
               </li>
             ))}
-          </ul>
+          </ul> : <p className="mt-3 text-stone-500">Dnes nikto nie je naplánovaný.</p>}
         </section>
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
           <h2 className="text-lg font-semibold">Upozornenia</h2>
@@ -166,7 +172,7 @@ export function Prehlad() {
 
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
         <h2 className="text-lg font-semibold">Hodiny po týždňoch</h2>
-        <div className="mt-4 h-64">
+        {grafMaData ? <div className="mt-4 h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={graf}>
               <CartesianGrid stroke="#e7eeea" vertical={false} />
@@ -176,7 +182,7 @@ export function Prehlad() {
               <Bar dataKey="hodiny" fill="#0A8A3A" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </div> : <p className="mt-3 text-stone-500">Keď schválite prvé dni, tu uvidíte hodiny po týždňoch.</p>}
       </section>
     </div>
   );

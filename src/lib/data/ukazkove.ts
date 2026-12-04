@@ -1,4 +1,6 @@
-import { trvanieMinuty, blokMinuty } from "@/lib/vypocty";
+import { administrator } from "@/lib/auth";
+import { dniMedzi, posunDen } from "@/lib/data/obdobia";
+import { trvanieMinuty, blokMinuty, dnes } from "@/lib/vypocty";
 import type {
   BlokPrace,
   CinnostDef,
@@ -34,6 +36,7 @@ function hodinovaOdmena(sadzba: number, obdobie: Odmena["obdobie"], koeficient: 
 }
 
 export const zamestnanci: Zamestnanec[] = [
+  administrator,
   { id: "marek", meno: "Marek", iniciály: "MA", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#059669", odmena: hodinovaOdmena(9, "mesacne", 1.35) },
   { id: "jana", meno: "Jana", iniciály: "JA", pohlavie: "zena", typ: "tpp", rola: "Záhradníčka", hodinovaMzda: 9, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#0f766e", odmena: hodinovaOdmena(9, "mesacne", 1.35) },
   { id: "tomas", meno: "Tomáš", iniciály: "TO", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 10, koeficientOdvodov: 1.35, fakturacnaSadzba: 27, farba: "#0369a1", odmena: { sposob: "fixna", obdobie: "mesacne", sadzba: 0, fix: 1600, dohodnuteHodiny: 160, nakladovaSadzba: 13.5, nakladovaRucne: false } },
@@ -339,10 +342,10 @@ export const planDnes: PlanDna = {
 };
 
 export const dnesVTerene: TerenZaznam[] = [
-  { id: "teren-peter", ludia: ["peter"], zakazkaId: "mesto", od: "7:00" },
-  { id: "teren-tomas", ludia: ["tomas"], zakazkaId: "horvath", od: "7:30" },
-  { id: "teren-martin", ludia: ["martin"], zakazkaId: "agro", od: "8:00" },
-  { id: "teren-plan", ludia: ["marek", "jana"], zakazkaId: "novakovci", od: null, plan: true },
+  { id: "teren-peter", ludia: ["peter"], zakazkaId: "mesto", od: "7:00", datum: "2026-07-14" },
+  { id: "teren-tomas", ludia: ["tomas"], zakazkaId: "horvath", od: "7:30", datum: "2026-07-14" },
+  { id: "teren-martin", ludia: ["martin"], zakazkaId: "agro", od: "8:00", datum: "2026-07-14" },
+  { id: "teren-plan", ludia: ["marek", "jana"], zakazkaId: "novakovci", od: null, plan: true, datum: "2026-07-14" },
 ];
 
 export const volnoPovodne: Volno[] = [
@@ -623,4 +626,30 @@ export function menoLudi(ids: string[]) {
 
 export function zobrazAdresu(adresa: string, region: string) {
   return region ? `${adresa}, ${region}` : adresa;
+}
+
+/** Deň, ku ktorému sú ukážkové dátumy napísané. Po nahratí sa posunú na dnešok. */
+export const UKAZKOVY_DNES = "2026-07-14";
+
+export function posunUkazkovyDatum(iso: string, dnesIso = dnes()): string {
+  return posunDen(iso, dniMedzi(UKAZKOVY_DNES, dnesIso));
+}
+
+function posunMesiac(rokMesiac: string, dnesIso: string): string {
+  const [rok, mesiac] = rokMesiac.split("-").map(Number);
+  const [rokDnes, mesiacDnes] = dnesIso.slice(0, 7).split("-").map(Number);
+  const rozdiel = rok * 12 + mesiac - (2026 * 12 + 7);
+  const ciel = rokDnes * 12 + mesiacDnes + rozdiel;
+  const vysledokRok = Math.floor((ciel - 1) / 12);
+  const vysledokMesiac = ((ciel - 1) % 12) + 1;
+  return `${vysledokRok}-${vysledokMesiac.toString().padStart(2, "0")}`;
+}
+
+/** Posunie dátumy a mesiace ukážky tak, aby „dnes“ ukážky sedel s dneškom zariadenia. */
+export function posunUkazkove<T>(data: T, dnesIso = dnes()): T {
+  const sDatumami = JSON.stringify(data).replace(/"(\d{4}-\d{2}-\d{2})(T[^"]*)?"/g, (_zhoda, den: string, cas: string | undefined) => {
+    return `"${posunUkazkovyDatum(den, dnesIso)}${cas ?? ""}"`;
+  });
+  const sMesiacmi = sDatumami.replace(/"(20\d{2}-\d{2})"/g, (_zhoda, mesiac: string) => `"${posunMesiac(mesiac, dnesIso)}"`);
+  return JSON.parse(sMesiacmi) as T;
 }

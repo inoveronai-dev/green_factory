@@ -24,7 +24,7 @@ export function Kontrola() {
     return (
       <div className="space-y-4">
         <div className="rounded-2xl bg-emerald-50 px-6 py-16 text-center">
-          <p className="text-3xl font-semibold text-emerald-800">Všetko schválené ✓</p>
+          <p className="text-3xl font-semibold text-emerald-800">Všetko je skontrolované ✓</p>
           <p className="mt-2 text-stone-600">Na kontrole už nič nečaká.</p>
         </div>
         <Ziadosti />

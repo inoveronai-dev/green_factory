@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Source_Sans_3 } from "next/font/google";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/AppHeader";
-import { DemoFooter } from "@/components/DemoFooter";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DemoProvider } from "@/context/DemoProvider";
 import "./globals.css";
@@ -38,7 +37,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <AppHeader />
               </Suspense>
               <main className="flex-1">{children}</main>
-              <DemoFooter />
             </div>
           </DemoProvider>
         </TooltipProvider>

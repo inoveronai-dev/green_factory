@@ -57,6 +57,8 @@ export interface Zamestnanec {
   fakturacnaSadzba: number;
   farba: string;
   odmena: Odmena;
+  /** false = neprihlasuje sa a nejde do partie. História ostáva. */
+  aktivny?: boolean;
 }
 
 export interface HistoriaNakladov {
@@ -295,6 +297,8 @@ export interface TerenZaznam {
   zakazkaId: string;
   od: string | null;
   plan?: boolean;
+  /** Deň plánu. Staršie záznamy bez dátumu platia pre dnešok. */
+  datum?: string;
 }
 
 export interface PlanDna {
@@ -307,6 +311,14 @@ export interface FirmaNastavenie {
   nazov: string;
   majitel: string;
   region: string;
+  adresa: string;
+  ico: string;
+  dic: string;
+  icDph: string;
+  iban: string;
+  email: string;
+  telefon: string;
+  platitelDph: boolean;
 }
 
 export interface OsobaNaZakazke {

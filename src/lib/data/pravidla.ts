@@ -1,6 +1,6 @@
 import { dniMedzi } from "@/lib/data/obdobia";
 import type { DennyZapis } from "@/lib/types";
-import { DNES, prekryvajuSa } from "@/lib/vypocty";
+import { dnes, prekryvajuSa } from "@/lib/vypocty";
 
 export function chybaZapisuZamestnanca(
   zapis: DennyZapis,
@@ -8,8 +8,8 @@ export function chybaZapisuZamestnanca(
   maxDniSpat: number,
   nazovZakazky: (id: string) => string,
 ): string | null {
-  if (zapis.datum > DNES) return "Budúci deň sa zapísať nedá.";
-  if (dniMedzi(zapis.datum, DNES) > maxDniSpat) {
+  if (zapis.datum > dnes()) return "Budúci deň sa zapísať nedá.";
+  if (dniMedzi(zapis.datum, dnes()) > maxDniSpat) {
     return `Dopĺňať sa dá najviac ${maxDniSpat} dní dozadu.`;
   }
   if (!zapis.do) return null;

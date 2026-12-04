@@ -1,4 +1,4 @@
-import { cinnosti, material, normyZaklad, stroje, zakazky, zamestnanci, zapisyPovodne } from "../src/data/demo";
+import { cinnosti, material, normyZaklad, stroje, zakazky, zamestnanci, zapisyPovodne } from "../src/lib/data/ukazkove";
 import { eur, hodinyTabulka, percento } from "../src/lib/format";
 import {
   cerpaneDni,
