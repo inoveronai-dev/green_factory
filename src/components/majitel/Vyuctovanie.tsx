@@ -6,12 +6,11 @@ import { NahladFotky } from "@/components/NahladFotky";
 import { Prazdny } from "@/components/Prazdny";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
-import { klucObdobia, obdobiaZakazky, obdobieIdPreDatum, zobrazAdresu } from "@/lib/data";
-import { datum, eur } from "@/lib/format";
+import { klucObdobia, nazovMesiaca, obdobiaZakazky, obdobieIdPreDatum, zobrazAdresu } from "@/lib/data";
+import { datum, eur, zaokruhli } from "@/lib/format";
 import { exportExcel, zostavFakturu } from "@/lib/faktura";
 import type { Faktura, Zakazka } from "@/lib/types";
 import { DPH, dnes } from "@/lib/vypocty";
-import { zaokruhli } from "@/lib/format";
 
 export function Vyuctovanie() {
   const demo = useDemo();
@@ -205,7 +204,8 @@ function FakturaOdberatela({
   const odberatel = odberatelia.find((polozka) => polozka.id === odberatelId) ?? odberatelia[0];
   const obdobia = useMemo(() => {
     const mesiac = dnes().slice(0, 7);
-    return [{ id: mesiac, nazov: mesiac }];
+    const [rok, mesiacCislo] = mesiac.split("-").map(Number);
+    return [{ id: mesiac, nazov: nazovMesiaca(rok, mesiacCislo) }];
   }, []);
   const [vybrane, setVybrane] = useState<string[]>([obdobia[0].id]);
   const aktivne = vybrane.length ? vybrane : obdobia.map((obdobie) => obdobie.id);

@@ -4,11 +4,11 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { klucObdobia, nazovMesiaca, obdobiaZakazky, posunDen, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
+import { klucObdobia, menoLudi, nazovMesiaca, obdobiaZakazky, posunDen, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
 import { zostavFakturu } from "@/lib/faktura";
-import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
+import { cas, cislo, datumKratky, eur, hodinyTabulka, sklonuj, textCakajucichDni } from "@/lib/format";
 import type { Volno } from "@/lib/types";
-import { nezapisaneUlohy } from "@/lib/planovanie";
+import { aktualnaUlohaPartie, nezapisaneUlohy, planNaDen } from "@/lib/planovanie";
 import { aktualnyMesiac, cerpaneDni, dnes, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
 
 export function Prehlad() {
@@ -53,6 +53,16 @@ export function Prehlad() {
   const tomasPiatok = !tomasJe || zapisy.some((zapis) => zapis.datum === piatokUkazky && zapis.ludia.includes("tomas"));
   const graf = hodinyPoTyzdnoch(zapisy.filter((zapis) => jeVJuli(zapis.datum)));
   const grafMaData = graf.some((tyzden) => tyzden.hodiny > 0);
+  const planDnes = planNaDen(plany, dnes());
+  const terenZPlanu = (planDnes?.partie ?? []).map((partia) => {
+    const aktualna = aktualnaUlohaPartie(partia);
+    if (!aktualna) return null;
+    const nazov = zakazka(aktualna.uloha.zakazkaId)?.nazovKratky ?? aktualna.uloha.zakazkaId;
+    return {
+      id: partia.id,
+      text: `${menoLudi(partia.ludia)} – ${nazov} (${aktualna.index + 1}. z ${partia.ulohy.length})${aktualna.uloha.od ? `, od ${cas(aktualna.uloha.od)}` : ""}`,
+    };
+  }).filter(Boolean) as { id: string; text: string }[];
   const terenDnes = teren.filter((zaznam) => !zaznam.datum || zaznam.datum === dnes());
   const maxHodiny = Math.max(1, ...vyplaty.map((vyplata) => vyplata.hodiny));
   const zoradeni = vyplaty
@@ -127,7 +137,7 @@ export function Prehlad() {
               <div className="mb-1 flex items-end justify-between gap-3 text-sm">
                 <span className="font-semibold">{riadok.meno}</span>
                 <span className="tabular-nums text-stone-600">
-                  {hodinyTabulka(riadok.hodiny)} · {riadok.dni} {riadok.dni === 1 ? "deň" : riadok.dni < 5 ? "dni" : "dní"}
+                  {hodinyTabulka(riadok.hodiny)} · {riadok.dni} {sklonuj(riadok.dni, "deň", "dni", "dní")}
                 </span>
               </div>
               <div className="h-2.5 overflow-hidden rounded-full bg-stone-100">
@@ -147,22 +157,35 @@ export function Prehlad() {
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
           <h2 className="text-lg font-semibold">Dnes v teréne</h2>
-          {terenDnes.length ? <ul className="mt-3 divide-y divide-stone-100">
-            {terenDnes.map((zaznam) => (
-              <li key={zaznam.id} className="flex items-start justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold">{zaznam.ludia.map((id) => zamestnanec(id)?.meno).join(" a ")}</p>
-                  <p className="flex items-center gap-1 text-sm text-stone-500">
-                    <MapPin className="h-3.5 w-3.5" />
-                    {zakazka(zaznam.zakazkaId)?.nazov}
-                  </p>
-                </div>
-                <span className="text-sm font-semibold text-emerald-800">
-                  {zaznam.plan || !zaznam.od ? "v pláne" : `od ${cas(zaznam.od)}`}
-                </span>
-              </li>
-            ))}
-          </ul> : <p className="mt-3 text-stone-500">Dnes nikto nie je naplánovaný.</p>}
+          {terenZPlanu.length ? (
+            <ul className="mt-3 divide-y divide-stone-100">
+              {terenZPlanu.map((riadok) => (
+                <li key={riadok.id} className="flex items-start gap-2 py-3 text-sm">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                  <span className="font-semibold text-stone-800">{riadok.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : terenDnes.length ? (
+            <ul className="mt-3 divide-y divide-stone-100">
+              {terenDnes.map((zaznam) => (
+                <li key={zaznam.id} className="flex items-start justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold">{zaznam.ludia.map((id) => zamestnanec(id)?.meno).join(" a ")}</p>
+                    <p className="flex items-center gap-1 text-sm text-stone-500">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {zakazka(zaznam.zakazkaId)?.nazov}
+                    </p>
+                  </div>
+                  <span className="text-sm font-semibold text-emerald-800">
+                    {zaznam.plan || !zaznam.od ? "v pláne" : `od ${cas(zaznam.od)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-stone-500">Dnes nikto nie je naplánovaný.</p>
+          )}
         </section>
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
           <h2 className="text-lg font-semibold">Upozornenia</h2>

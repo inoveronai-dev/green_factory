@@ -36,7 +36,7 @@ import {
   posunUkazkove,
 } from "@/lib/data/ukazkove";
 
-export const ULOZISKO = "dennik-prac-stav-v5";
+export const ULOZISKO = "dennik-prac-stav-v6";
 
 export interface AppStav {
   zapisy: DennyZapis[];

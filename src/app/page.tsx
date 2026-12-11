@@ -15,7 +15,7 @@ export default function Prihlasenie() {
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-3xl flex-col px-4 py-8 sm:py-14">
       <div className="flex flex-col items-start">
-        <img src="/brand/greenfactory-logo.png" alt="Green Factory" className="h-12 w-auto" />
+        <img src="/brand/greenfactory-logo.png" alt="Green Factory" className="h-14 w-auto" />
         <p className="mt-1 text-sm text-stone-500">Denník prác</p>
       </div>
       <h1 className="mt-8 text-3xl font-semibold tracking-tight text-emerald-950 sm:text-4xl">Kto sa prihlasuje?</h1>

@@ -67,46 +67,108 @@ export function poslednaNavsteva(zakazkaId: string, zapisy: DennyZapis[]): strin
   return data.at(-1) ?? null;
 }
 
-export function terminUdrzby(zakazka: Zakazka, zapisy: DennyZapis[], den: string) {
+/** Posledná návšteva alebo naplánovaná úloha (čo je neskôr). */
+export function poslednaNavstevaAleboPlan(zakazkaId: string, zapisy: DennyZapis[], plany: DennyPlan[]): string | null {
+  const zNavstevy = poslednaNavsteva(zakazkaId, zapisy);
+  const zPlanu = plany
+    .flatMap((plan) =>
+      plan.partie.some((partia) => partia.ulohy.some((uloha) => uloha.zakazkaId === zakazkaId)) ? [plan.datum] : [],
+    )
+    .sort()
+    .at(-1) ?? null;
+  if (!zNavstevy) return zPlanu;
+  if (!zPlanu) return zNavstevy;
+  return zPlanu > zNavstevy ? zPlanu : zNavstevy;
+}
+
+/** Najbližší plán zákazky v okne ±oknoDni od zvoleného dňa. */
+export function naplanovaneOkolo(zakazkaId: string, plany: DennyPlan[], den: string, oknoDni = 3): string | null {
+  let najlepsie: string | null = null;
+  let najlepsiaVzdialenost = Infinity;
+  for (const plan of plany) {
+    if (!plan.partie.some((partia) => partia.ulohy.some((uloha) => uloha.zakazkaId === zakazkaId))) continue;
+    const vzdialenost = Math.abs(dniMedzi(den, plan.datum));
+    if (vzdialenost > oknoDni) continue;
+    if (vzdialenost < najlepsiaVzdialenost || (vzdialenost === najlepsiaVzdialenost && plan.datum < (najlepsie ?? ""))) {
+      najlepsie = plan.datum;
+      najlepsiaVzdialenost = vzdialenost;
+    }
+  }
+  return najlepsie;
+}
+
+export function terminUdrzby(zakazka: Zakazka, zapisy: DennyZapis[], den: string, plany: DennyPlan[] = []) {
   if (!zakazka.udrzba?.zapnuta) return { posledny: null as string | null, dalsi: null as string | null, meskanie: 0 };
-  const posledny = poslednaNavsteva(zakazka.id, zapisy);
+  const posledny = poslednaNavstevaAleboPlan(zakazka.id, zapisy, plany);
   const dalsi = posledny ? dalsiTermin(posledny, zakazka.udrzba.opakovanie) : den;
   return { posledny, dalsi, meskanie: Math.max(0, dniMedzi(dalsi, den)) };
 }
 
-export function jeNaRade(zakazka: Zakazka, zapisy: DennyZapis[], den: string): boolean {
-  const termin = terminUdrzby(zakazka, zapisy, den);
-  return Boolean(zakazka.udrzba?.zapnuta && termin.dalsi && termin.dalsi <= den);
+export function jeNaRade(zakazka: Zakazka, zapisy: DennyZapis[], den: string, plany: DennyPlan[] = []): boolean {
+  if (!zakazka.udrzba?.zapnuta) return false;
+  if (naplanovaneOkolo(zakazka.id, plany, den, 3)) return false;
+  const termin = terminUdrzby(zakazka, zapisy, den, plany);
+  return Boolean(termin.dalsi && termin.dalsi <= den);
 }
 
 export function vydrzDna(ulohy: PlanUloha[], nastavenia: Nastavenia) {
   const okno = Math.max(0, minutyCasu(nastavenia.denDo) - minutyCasu(nastavenia.denOd) - nastavenia.prestavkaMin);
-  const potrebne = ulohy.reduce((suma, uloha) => suma + uloha.trvanieMin, 0) + Math.max(0, ulohy.length - 1) * nastavenia.presunMin;
+  const praca = ulohy.reduce((suma, uloha) => suma + uloha.trvanieMin, 0);
+  const presuny = Math.max(0, ulohy.length - 1) * nastavenia.presunMin;
+  const potrebne = praca + presuny;
   const rozdiel = okno - potrebne;
   const text = rozdiel >= 0
-    ? `${minutyAkoText(potrebne)} z ${minutyAkoText(okno)} – zmestí sa`
+    ? (presuny
+      ? `${minutyAkoText(praca)} práce + ${minutyAkoText(presuny)} presuny = ${minutyAkoText(potrebne)} z ${minutyAkoText(okno)}`
+      : `${minutyAkoText(praca)} z ${minutyAkoText(okno)} – zmestí sa`)
     : `chýba ${minutyAkoText(-rozdiel)}`;
-  return { okno, potrebne, rozdiel, text };
+  return { okno, praca, presuny, potrebne, rozdiel, text };
 }
 
-/** Zoradí úlohy za sebou od začiatku dňa, preskočí prestávku a medzi ne vloží čas na presun. */
+/** Zoradí úlohy za sebou; prestávku vloží medzi úlohy najbližšie k nastavenému času. */
 export function rozlozDoDna(ulohy: PlanUloha[], nastavenia: Nastavenia): PlanUloha[] {
-  const prestavkaOd = minutyCasu(nastavenia.prestavkaOd);
-  const prestavkaDo = prestavkaOd + Math.max(0, nastavenia.prestavkaMin);
+  if (!ulohy.length) return [];
   let cursor = minutyCasu(nastavenia.denOd);
-  return ulohy.map((uloha, index) => {
-    if (nastavenia.prestavkaMin > 0 && cursor < prestavkaDo && cursor + uloha.trvanieMin > prestavkaOd) {
-      cursor = Math.max(cursor, prestavkaDo);
+  const bezPrestávky = ulohy.map((uloha, index) => {
+    const start = cursor;
+    const koniec = start + uloha.trvanieMin;
+    cursor = koniec + (index < ulohy.length - 1 ? nastavenia.presunMin : 0);
+    return { ...uloha, od: casZMinut(start), do: casZMinut(koniec) };
+  });
+
+  const prestavkaMin = Math.max(0, nastavenia.prestavkaMin);
+  if (prestavkaMin <= 0 || bezPrestávky.length < 2) return bezPrestávky;
+
+  const prestavkaOd = minutyCasu(nastavenia.prestavkaOd);
+  let bestIndex = 0;
+  let bestDist = Infinity;
+  for (let index = 0; index < bezPrestávky.length; index++) {
+    const koniec = minutyCasu(bezPrestávky[index].do!);
+    const dist = Math.abs(koniec - prestavkaOd);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIndex = index;
     }
+  }
+
+  if (bestIndex >= bezPrestávky.length - 1) return bezPrestávky;
+
+  cursor = minutyCasu(nastavenia.denOd);
+  return bezPrestávky.map((uloha, index) => {
     const start = cursor;
     const koniec = start + uloha.trvanieMin;
     cursor = koniec;
-    if (index < ulohy.length - 1) {
+    if (index < bezPrestávky.length - 1) {
+      if (index === bestIndex) cursor += prestavkaMin;
       cursor += nastavenia.presunMin;
-      if (nastavenia.prestavkaMin > 0 && cursor > prestavkaOd && cursor < prestavkaDo) cursor = prestavkaDo;
     }
     return { ...uloha, od: casZMinut(start), do: casZMinut(koniec) };
   });
+}
+
+export function ulohaMimoPracovnehoCasu(uloha: PlanUloha, nastavenia: Nastavenia): boolean {
+  if (!uloha.do) return false;
+  return minutyCasu(uloha.do) > minutyCasu(nastavenia.denDo);
 }
 
 export function planNaDen(plany: DennyPlan[], datum: string): DennyPlan | undefined {
@@ -179,4 +241,15 @@ export function priemernyCasNavstevy(zakazkaId: string, zapisy: DennyZapis[]): n
     .filter((hodnota) => hodnota > 0);
   if (!minuty.length) return null;
   return Math.round(minuty.reduce((suma, hodnota) => suma + hodnota, 0) / minuty.length / 15) * 15;
+}
+
+/** Aktuálna úloha partie dnes: prebieha, inak prvá čakajúca, inak posledná hotová. */
+export function aktualnaUlohaPartie(partia: { ulohy: PlanUloha[] }) {
+  const prebieha = partia.ulohy.find((uloha) => uloha.stav === "prebieha");
+  if (prebieha) return { uloha: prebieha, index: partia.ulohy.indexOf(prebieha) };
+  const caka = partia.ulohy.find((uloha) => uloha.stav === "caka");
+  if (caka) return { uloha: caka, index: partia.ulohy.indexOf(caka) };
+  if (!partia.ulohy.length) return null;
+  const posledna = partia.ulohy[partia.ulohy.length - 1];
+  return { uloha: posledna, index: partia.ulohy.length - 1 };
 }

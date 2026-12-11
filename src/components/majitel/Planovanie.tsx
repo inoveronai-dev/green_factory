@@ -1,17 +1,37 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
 import { noveId, posunDen, tyzdenObdobie, zakazka } from "@/lib/data";
-import { cas, datum, denVTyzdniVelky, minutyAkoText } from "@/lib/format";
-import { jeNaRade, rozlozDoDna, skopirujPartie, terminUdrzby, vydrzDna } from "@/lib/planovanie";
-import type { DennyPlan, PlanPartia, PlanUloha } from "@/lib/types";
-import { dnes, minutyCasu } from "@/lib/vypocty";
+import { cas, datum, datumKratky, denVTyzdni, denVTyzdniVelky, minutyAkoText, textUloh } from "@/lib/format";
+import {
+  jeNaRade,
+  naplanovaneOkolo,
+  rozlozDoDna,
+  skopirujPartie,
+  terminUdrzby,
+  ulohaMimoPracovnehoCasu,
+  vydrzDna,
+} from "@/lib/planovanie";
+import type { DennyPlan, PlanPartia, PlanUloha, StavPlanUlohy } from "@/lib/types";
+import { dnes, minutyCasu, trvanieMinuty } from "@/lib/vypocty";
 import { cn } from "@/lib/utils";
 
 const DNI = ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"];
+
+function stavText(stav: StavPlanUlohy) {
+  if (stav === "hotovo") return "Hotovo";
+  if (stav === "prebieha") return "Prebieha";
+  return "Čaká";
+}
+
+function stavTrieda(stav: StavPlanUlohy) {
+  if (stav === "hotovo") return "bg-emerald-100 text-emerald-800";
+  if (stav === "prebieha") return "bg-orange-100 text-orange-900";
+  return "bg-stone-100 text-stone-600";
+}
 
 export function Planovanie() {
   const demo = useDemo();
@@ -55,26 +75,33 @@ export function Planovanie() {
         {dni.map((iso, index) => {
           const plan = planDna(iso);
           const ulohy = plan?.partie.flatMap((partia) => partia.ulohy) ?? [];
-          const minuty = ulohy.reduce((suma, uloha) => suma + uloha.trvanieMin, 0);
+          const vydrz = vydrzDna(ulohy, demo.nastavenia);
           return (
             <button
               key={iso}
               type="button"
               onClick={() => setDen(iso)}
               className={cn(
-                "rounded-2xl bg-white p-2 text-left ring-1 ring-stone-200",
+                "flex min-h-36 flex-col rounded-2xl bg-white p-2 text-left ring-1 ring-stone-200",
                 iso === zajtra && "bg-orange-50 ring-2 ring-orange-400",
                 den === iso && "ring-2 ring-emerald-700",
               )}
             >
               <p className="text-xs font-semibold text-stone-500">{DNI[index]} {Number(iso.slice(8))}.{Number(iso.slice(5, 7))}.</p>
-              <p className="mt-1 text-xs text-stone-500">{ulohy.length} {ulohy.length === 1 ? "úloha" : ulohy.length < 5 ? "úlohy" : "úloh"} · {minutyAkoText(minuty)}</p>
-              <div className="mt-2 space-y-2">
+              <p className="mt-1 text-xs text-stone-500">
+                {textUloh(ulohy.length)}
+                {ulohy.length ? ` · ${minutyAkoText(vydrz.praca)}${vydrz.presuny ? " (+ presuny)" : ""}` : ""}
+              </p>
+              <div className="mt-2 flex-1 space-y-2">
                 {plan?.partie.map((partia) => (
                   <div key={partia.id} className="rounded-xl bg-emerald-50 px-2 py-1.5">
                     <p className="text-xs font-semibold text-emerald-900">{partia.ludia.map((id) => demo.zamestnanci.find((osoba) => osoba.id === id)?.meno).filter(Boolean).join(", ") || "Partia"}</p>
                     {partia.ulohy.map((uloha) => (
-                      <p key={uloha.id} className="truncate text-xs text-stone-700">{zakazka(uloha.zakazkaId)?.nazovKratky} · {minutyAkoText(uloha.trvanieMin)}</p>
+                      <p key={uloha.id} className="truncate text-xs text-stone-700">
+                        {zakazka(uloha.zakazkaId)?.nazovKratky}
+                        {" · "}
+                        <span className={cn("rounded px-1 text-[10px] font-semibold", stavTrieda(uloha.stav))}>{stavText(uloha.stav)}</span>
+                      </p>
                     ))}
                   </div>
                 ))}
@@ -116,6 +143,15 @@ function PlanDnaPanel({ den, onZavri, ulozeny }: { den: string; onZavri: () => v
       return;
     }
     ulozPartie(skopirujPartie(zdroj.partie, noveId));
+  }
+
+  function odstranPartiu(partiaId: string) {
+    const partia = plan.partie.find((polozka) => polozka.id === partiaId);
+    if (!partia) return;
+    if (partia.ulohy.length && !window.confirm(`Odstrániť partiu ${partia.ludia.map((id) => demo.zamestnanci.find((osoba) => osoba.id === id)?.meno).filter(Boolean).join(", ") || ""} s ${textUloh(partia.ulohy.length)}?`)) {
+      return;
+    }
+    ulozPartie(plan.partie.filter((polozka) => polozka.id !== partiaId));
   }
 
   return (
@@ -163,6 +199,7 @@ function PlanDnaPanel({ den, onZavri, ulozeny }: { den: string; onZavri: () => v
               den={den}
               partia={partia}
               onChange={(dalsia) => ulozPartie(plan.partie.map((polozka) => polozka.id === partia.id ? dalsia : polozka))}
+              onOdstranPartiu={() => odstrannPartiuSafe(partia)}
               onPresun={(uloha, ciel) => {
                 const bez = plan.partie.map((polozka) => polozka.id === partia.id
                   ? { ...polozka, ulohy: polozka.ulohy.filter((riadok) => riadok.id !== uloha.id) }
@@ -196,6 +233,10 @@ function PlanDnaPanel({ den, onZavri, ulozeny }: { den: string; onZavri: () => v
       </div>
     </div>
   );
+
+  function odstrannPartiuSafe(partia: PlanPartia) {
+    odstranPartiu(partia.id);
+  }
 }
 
 function rovnaky(a: string[], b: string[]) {
@@ -221,7 +262,7 @@ function VyberLudi({ ludia, onToggle, onHotovo }: { ludia: string[]; onToggle: (
 
 function VyplnitUdrzby({ den, onZrusit, onPotvrdit }: { den: string; onZrusit: () => void; onPotvrdit: (partie: PlanPartia[]) => void }) {
   const demo = useDemo();
-  const naRade = demo.zakazky.filter((polozka) => polozka.stav !== "hotovo" && jeNaRade(polozka, demo.zapisy, den));
+  const naRade = demo.zakazky.filter((polozka) => polozka.stav !== "hotovo" && jeNaRade(polozka, demo.zapisy, den, demo.plany));
   const [vybrane, setVybrane] = useState<string[]>(naRade.map((polozka) => polozka.id));
   return (
     <div className="mt-3 rounded-2xl bg-white p-3 ring-1 ring-stone-200">
@@ -279,11 +320,13 @@ function PartiaKarta({
   partia,
   onChange,
   onPresun,
+  onOdstranPartiu,
 }: {
   den: string;
   partia: PlanPartia;
   onChange: (dalsia: PlanPartia) => void;
   onPresun: (uloha: PlanUloha, ciel: string) => void;
+  onOdstranPartiu: () => void;
 }) {
   const demo = useDemo();
   const [pridavam, setPridavam] = useState(false);
@@ -310,13 +353,24 @@ function PartiaKarta({
     onChange({ ...partia, ulohy });
   }
 
+  function odstrannUlohu(uloha: PlanUloha) {
+    const pred = partia;
+    onChange({ ...partia, ulohy: partia.ulohy.filter((riadok) => riadok.id !== uloha.id) });
+    demo.ukazToast("Úloha je odstránená", {
+      akcia: "Späť",
+      ms: 5000,
+      onAkcia: () => onChange(pred),
+    });
+  }
+
   return (
     <section className="rounded-2xl bg-white p-3 ring-1 ring-emerald-950/10 lg:bg-stone-50">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">{mena || "Partia"}</h3>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setPridavam((hodnota) => !hodnota)}>Pridať úlohy</Button>
           <Button size="sm" variant="outline" onClick={() => setOpakovat((hodnota) => !hodnota)}>Opakovať</Button>
+          <Button size="sm" variant="outline" onClick={onOdstranPartiu}>Odstrániť partiu</Button>
         </div>
       </div>
       {pridavam ? (
@@ -369,6 +423,7 @@ function PartiaKarta({
             onHore={() => posun(index, -1)}
             onDole={() => posun(index, 1)}
             onPresun={(ciel) => onPresun(uloha, ciel)}
+            onOdstran={() => odstrannUlohu(uloha)}
             onTah={() => uloha.id}
             onPust={(id) => pusti(index, id)}
           />
@@ -383,7 +438,7 @@ function VyberZakaziek({ den, uzSu, onPridat }: { den: string; uzSu: string[]; o
   const [hladanie, setHladanie] = useState("");
   const [vybrane, setVybrane] = useState<string[]>([]);
   const otvorene = demo.zakazky.filter((polozka) => polozka.stav !== "hotovo" && !uzSu.includes(polozka.id));
-  const naRade = otvorene.filter((polozka) => jeNaRade(polozka, demo.zapisy, den));
+  const naRade = otvorene.filter((polozka) => jeNaRade(polozka, demo.zapisy, den, demo.plany));
   const nedavno = useMemo(() => {
     const ids = [...demo.plany].sort((a, b) => b.datum.localeCompare(a.datum)).flatMap((plan) => plan.partie.flatMap((partia) => partia.ulohy.map((uloha) => uloha.zakazkaId)));
     return [...new Set(ids)].filter((id) => otvorene.some((polozka) => polozka.id === id) && !naRade.some((polozka) => polozka.id === id)).slice(0, 6);
@@ -395,19 +450,38 @@ function VyberZakaziek({ den, uzSu, onPridat }: { den: string; uzSu: string[]; o
     setVybrane((aktual) => aktual.includes(id) ? aktual.filter((polozka) => polozka !== id) : [...aktual, id]);
   }
 
-  function sekcia(nazov: string, ids: typeof otvorene) {
+  function potvrdPridanie() {
+    const konflikty = vybrane
+      .map((id) => {
+        const naplanovane = naplanovaneOkolo(id, demo.plany, den, 3);
+        const polozka = demo.zakazky.find((zakazkaDen) => zakazkaDen.id === id);
+        return naplanovane && polozka ? { id, naplanovane, nazov: polozka.nazovKratky } : null;
+      })
+      .filter(Boolean) as { id: string; naplanovane: string; nazov: string }[];
+    for (const konflikt of konflikty) {
+      const denNazov = denVTyzdni(konflikt.naplanovane);
+      if (!window.confirm(`${konflikt.nazov} sú už naplánované na ${denNazov} ${datumKratky(konflikt.naplanovane)} Pridať aj tak?`)) {
+        return;
+      }
+    }
+    onPridat(vybrane);
+  }
+
+  function sekcia(nazov: string, ids: typeof otvorene, ukazNaplanovane = false) {
     const zoznam = ids.filter(filtruj);
     if (!zoznam.length) return null;
     return (
       <div className="mt-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{nazov}</p>
         {zoznam.map((polozka) => {
-          const termin = jeNaRade(polozka, demo.zapisy, den);
+          const naRadePolozka = jeNaRade(polozka, demo.zapisy, den, demo.plany);
+          const naplanovane = ukazNaplanovane ? naplanovaneOkolo(polozka.id, demo.plany, den, 3) : null;
           return (
-            <label key={polozka.id} className="mt-1 flex items-center gap-2 text-sm">
+            <label key={polozka.id} className="mt-1 flex flex-wrap items-center gap-2 text-sm">
               <input type="checkbox" checked={vybrane.includes(polozka.id)} onChange={() => prepinac(polozka.id)} />
               <span className="font-semibold">{polozka.nazovKratky}</span>
-              {termin ? <Meskanie den={den} zakazkaId={polozka.id} /> : null}
+              {naRadePolozka ? <Meskanie den={den} zakazkaId={polozka.id} /> : null}
+              {naplanovane ? <span className="text-stone-400">naplánované {datumKratky(naplanovane)}</span> : null}
             </label>
           );
         })}
@@ -420,9 +494,9 @@ function VyberZakaziek({ den, uzSu, onPridat }: { den: string; uzSu: string[]; o
     <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
       <input value={hladanie} onChange={(event) => setHladanie(event.target.value)} placeholder="Hľadať zákazku" className="h-11 w-full rounded-xl px-3 ring-1 ring-stone-200 outline-none" />
       {sekcia("Na rade", naRade)}
-      {sekcia("Naposledy použité", nedavno.map((id) => otvorene.find((polozka) => polozka.id === id)!).filter(Boolean))}
-      {sekcia("Všetky", ostatne)}
-      <Button className="mt-3" size="sm" disabled={!vybrane.length} onClick={() => onPridat(vybrane)}>Pridať</Button>
+      {sekcia("Naposledy použité", nedavno.map((id) => otvorene.find((polozka) => polozka.id === id)!).filter(Boolean), true)}
+      {sekcia("Všetky", ostatne, true)}
+      <Button className="mt-3" size="sm" disabled={!vybrane.length} onClick={potvrdPridanie}>Pridať</Button>
     </div>
   );
 }
@@ -431,7 +505,7 @@ function Meskanie({ den, zakazkaId }: { den: string; zakazkaId: string }) {
   const demo = useDemo();
   const polozka = demo.zakazky.find((zakazkaDen) => zakazkaDen.id === zakazkaId);
   if (!polozka) return null;
-  const termin = terminUdrzby(polozka, demo.zapisy, den);
+  const termin = terminUdrzby(polozka, demo.zapisy, den, demo.plany);
   if (termin.meskanie <= 0) return null;
   return <span className="font-semibold text-red-700">meškanie {termin.meskanie} {termin.meskanie === 1 ? "deň" : "dni"}</span>;
 }
@@ -442,6 +516,7 @@ function UlohaRiadok({
   onHore,
   onDole,
   onPresun,
+  onOdstran,
   onTah,
   onPust,
 }: {
@@ -450,6 +525,7 @@ function UlohaRiadok({
   onHore: () => void;
   onDole: () => void;
   onPresun: (ciel: string) => void;
+  onOdstran: () => void;
   onTah: () => string;
   onPust: (id: string) => void;
 }) {
@@ -458,6 +534,10 @@ function UlohaRiadok({
   const [ciel, setCiel] = useState(posunDen(dnes(), 1));
   const [iny, setIny] = useState(false);
   const polozka = zakazka(uloha.zakazkaId);
+  const mimo = ulohaMimoPracovnehoCasu(uloha, demo.nastavenia);
+  const zapis = uloha.zapisId ? demo.zapisy.find((polozkaZapis) => polozkaZapis.id === uloha.zapisId) : undefined;
+  const skutocne = zapis?.do ? trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin) : null;
+
   return (
     <article
       draggable
@@ -469,16 +549,24 @@ function UlohaRiadok({
         event.preventDefault();
         onPust(event.dataTransfer.getData("text/plain"));
       }}
-      className="rounded-xl bg-white p-3 ring-1 ring-stone-200"
+      className={cn("rounded-xl bg-white p-3 ring-1 ring-stone-200", mimo && "ring-orange-300")}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-semibold">{polozka?.nazov ?? "Zákazka"}</p>
-          <p className="text-sm text-stone-500">{uloha.od && uloha.do ? `${cas(uloha.od)} – ${cas(uloha.do)}` : minutyAkoText(uloha.trvanieMin)}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold">{polozka?.nazov ?? "Zákazka"}</p>
+            <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", stavTrieda(uloha.stav))}>{stavText(uloha.stav)}</span>
+          </div>
+          <p className="text-sm text-stone-500">
+            {uloha.od && uloha.do ? `${cas(uloha.od)} – ${cas(uloha.do)}` : minutyAkoText(uloha.trvanieMin)}
+            {uloha.stav === "hotovo" && skutocne != null ? ` · skutočne ${minutyAkoText(skutocne)}` : ""}
+          </p>
+          {mimo ? <p className="text-xs font-semibold text-orange-700">mimo pracovného času</p> : null}
         </div>
         <div className="flex gap-1">
           <button type="button" aria-label="Vyššie" onClick={onHore} className="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100"><ChevronUp className="h-4 w-4" /></button>
           <button type="button" aria-label="Nižšie" onClick={onDole} className="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100"><ChevronDown className="h-4 w-4" /></button>
+          <button type="button" aria-label="Odstrániť" onClick={onOdstran} className="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100 text-stone-600"><Trash2 className="h-4 w-4" /></button>
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">

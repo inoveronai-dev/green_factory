@@ -80,10 +80,21 @@ export function mnozstvoText(mnozstvo: number, jednotka: string): string {
   return `${cislo(zaokruhlene, desatiny)} ${jednotka}`;
 }
 
+/** Slovenské skloňovanie počtov: 0/5+ → tretí tvar, 1 → prvý, 2–4 → druhý. */
+export function sklonuj(pocet: number, jedna: string, dveAzStyri: string, petAViac: string): string {
+  if (pocet === 1) return jedna;
+  if (pocet >= 2 && pocet <= 4) return dveAzStyri;
+  return petAViac;
+}
+
+export function textUloh(pocet: number): string {
+  return `${pocet} ${sklonuj(pocet, "úloha", "úlohy", "úloh")}`;
+}
+
 export function textCakajucichDni(pocet: number): string {
   if (pocet === 1) return "1 deň čaká";
   if (pocet >= 2 && pocet <= 4) return `${pocet} dni čakajú`;
-  return `${pocet} dní čaká`;
+  return `${pocet} ${sklonuj(pocet, "deň", "dni", "dní")} čaká`;
 }
 
 const MESIACE = [

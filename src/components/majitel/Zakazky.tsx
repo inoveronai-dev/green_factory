@@ -57,7 +57,7 @@ export function Zakazky() {
             {zoznam.map((polozka) => {
               const vysledok = vysledky.find((riadok) => riadok.zakazkaId === polozka.id);
               if (!vysledok) return null;
-              const termin = terminUdrzby(polozka, demo.zapisy, dnesIso);
+              const termin = terminUdrzby(polozka, demo.zapisy, dnesIso, demo.plany);
               const naklad = vysledok.mzdovyNaklad + vysledok.materialNakup + vysledok.strojeNaklad + vysledok.dokladyNakup + vysledok.odpadNakup + vysledok.specifickeNaklad;
               return (
                 <tr key={polozka.id} className="border-b border-stone-50 last:border-0 hover:bg-emerald-50/40">
@@ -74,7 +74,7 @@ export function Zakazky() {
                     {termin.dalsi ? (
                       <span className={termin.meskanie > 0 ? "font-semibold text-red-700" : ""}>
                         {datum(termin.dalsi)}
-                        {termin.meskanie > 0 ? ` · meškanie ${termin.meskanie} ${termin.meskanie === 1 ? "deň" : "dni"}` : ""}
+                        {termin.meskanie > 0 ? ` · meškanie ${termin.meskanie} ${termin.meskanie === 1 ? "deň" : termin.meskanie < 5 ? "dni" : "dní"}` : ""}
                       </span>
                     ) : "–"}
                   </td>

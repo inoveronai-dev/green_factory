@@ -389,13 +389,21 @@ export function ZamestnanecApp() {
 
   function UlohaHotovo() {
     const polozka = zakazka(stav.zakazkaId ?? "");
-    const odpad = stav.odpad.find((riadok) => riadok.odpadId === "bio")?.mnozstvo ?? 0;
-    function nastavOdpad(dalsie: number) {
-      nastav((aktual) => ({
-        ...aktual,
-        odpad: dalsie > 0 ? [{ odpadId: "bio", mnozstvo: dalsie, jednotka: "m3" }] : [],
-      }));
+    const [inyOdpad, setInyOdpad] = useState(false);
+    function mnozstvoOdpadu(id: string) {
+      return stav.odpad.find((riadok) => riadok.odpadId === id)?.mnozstvo ?? 0;
     }
+    function nastavOdpadId(id: string, jednotka: typeof demo.odpad[number]["jednotka"] | undefined, dalsie: number) {
+      nastav((aktual) => {
+        const bez = aktual.odpad.filter((riadok) => riadok.odpadId !== id);
+        return {
+          ...aktual,
+          odpad: dalsie > 0 ? [...bez, { odpadId: id, mnozstvo: dalsie, ...(jednotka ? { jednotka } : {}) }] : bez,
+        };
+      });
+    }
+    const bio = mnozstvoOdpadu("bio");
+    const ostatnyOdpad = demo.odpad.filter((polozka) => !polozka.archivovana && polozka.id !== "bio");
     return (
       <div className="px-4 py-5">
         <Spat na="praca" />
@@ -429,11 +437,32 @@ export function ZamestnanecApp() {
         <div className="mt-4 flex items-center justify-between rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-200">
           <span className="font-semibold">Odvoz bioodpadu</span>
           <span className="flex items-center gap-2">
-            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavOdpad(odpad - 1)}><Minus /></button>
-            <span className="w-16 text-center text-sm font-semibold">{odpad ? `${odpad} m³` : "0"}</span>
-            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavOdpad(odpad + 1)}><Plus /></button>
+            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavOdpadId("bio", "m3", Math.max(0, bio - 1))}><Minus /></button>
+            <span className="w-16 text-center text-sm font-semibold">{bio ? `${bio} m³` : "0"}</span>
+            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavOdpadId("bio", "m3", bio + 1)}><Plus /></button>
           </span>
         </div>
+        <button type="button" className="mt-2 text-sm font-semibold text-emerald-800" onClick={() => setInyOdpad((hodnota) => !hodnota)}>
+          {inyOdpad ? "Skryť iný odpad" : "Iný odpad"}
+        </button>
+        {inyOdpad ? (
+          <div className="mt-2 space-y-2">
+            {ostatnyOdpad.map((polozka) => {
+              const mnozstvo = mnozstvoOdpadu(polozka.id);
+              const jednotkaText = polozka.jednotka === "m3" ? "m³" : polozka.jednotka === "vlecka" ? "vl." : polozka.jednotka === "bigbag" ? "bb" : polozka.jednotka;
+              return (
+                <div key={polozka.id} className="flex items-center justify-between rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-200">
+                  <span className="font-semibold">{polozka.nazov}</span>
+                  <span className="flex items-center gap-2">
+                    <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavOdpadId(polozka.id, polozka.jednotka, Math.max(0, mnozstvo - 1))}><Minus /></button>
+                    <span className="w-16 text-center text-sm font-semibold">{mnozstvo ? `${mnozstvo} ${jednotkaText}` : "0"}</span>
+                    <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavOdpadId(polozka.id, polozka.jednotka, mnozstvo + 1)}><Plus /></button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
         <input value={stav.poznamkaPlanu} onChange={(event) => nastav((aktual) => ({ ...aktual, poznamkaPlanu: event.target.value }))} placeholder="Poznámka" className="mt-3 h-14 w-full rounded-2xl bg-white px-4 ring-1 ring-stone-200 outline-none" />
         <label className="mt-3 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-stone-200">
           <Camera className="h-5 w-5" /> Pridať fotku

@@ -80,7 +80,8 @@ interface DemoData {
   cinnosti: CinnostDef[];
   pouzivatel: Pouzivatel | null;
   toast: string | null;
-  ukazToast: (text: string) => void;
+  toastAkcia: { popis: string; spusti: () => void } | null;
+  ukazToast: (text: string, volby?: { akcia?: string; onAkcia?: () => void; ms?: number }) => void;
   prihlasit: (pouzivatel: Pouzivatel) => void;
   odhlasit: () => void;
   nastavFirmu: (firma: FirmaNastavenie) => void;
@@ -142,19 +143,26 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [pouzivatel, setPouzivatel] = useState<Pouzivatel | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAkcia, setToastAkcia] = useState<{ popis: string; spusti: () => void } | null>(null);
+  const [toastMs, setToastMs] = useState(2400);
   const [nacitane, setNacitane] = useState(false);
   const [revizia, setRevizia] = useState(0);
   const precitane = useRef(new Set<string>());
 
-  const ukazToast = useCallback((text: string) => {
+  const ukazToast = useCallback((text: string, volby?: { akcia?: string; onAkcia?: () => void; ms?: number }) => {
     setToast(text);
+    setToastAkcia(volby?.akcia && volby.onAkcia ? { popis: volby.akcia, spusti: volby.onAkcia } : null);
+    setToastMs(volby?.ms ?? (volby?.akcia ? 5000 : 2400));
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const casovac = window.setTimeout(() => setToast(null), 2400);
+    const casovac = window.setTimeout(() => {
+      setToast(null);
+      setToastAkcia(null);
+    }, toastMs);
     return () => window.clearTimeout(casovac);
-  }, [toast]);
+  }, [toast, toastMs]);
 
   useEffect(() => subscribe(() => setRevizia((hodnota) => hodnota + 1)), []);
 
@@ -510,6 +518,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       cinnosti: zoznamCinnosti(stav.cinnostiVlastne ?? []),
       pouzivatel,
       toast,
+      toastAkcia,
       ukazToast,
       prihlasit,
       odhlasit,
@@ -547,6 +556,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       stav,
       pouzivatel,
       toast,
+      toastAkcia,
       ukazToast,
       prihlasit,
       odhlasit,
@@ -594,8 +604,21 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     <DemoContext.Provider value={hodnota}>
       {children}
       {toast ? (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-stone-900 px-4 py-2 text-sm text-white shadow-lg">
-          {toast}
+        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-stone-900 px-4 py-2 text-sm text-white shadow-lg">
+          <span>{toast}</span>
+          {toastAkcia ? (
+            <button
+              type="button"
+              className="font-semibold text-emerald-300 underline"
+              onClick={() => {
+                toastAkcia.spusti();
+                setToast(null);
+                setToastAkcia(null);
+              }}
+            >
+              {toastAkcia.popis}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </DemoContext.Provider>
