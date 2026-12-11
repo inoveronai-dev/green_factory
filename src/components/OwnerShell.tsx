@@ -4,6 +4,7 @@ import {
   BookOpen,
   Briefcase,
   CalendarDays,
+  CalendarRange,
   ClipboardCheck,
   FileText,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 
 const polozky = [
   { href: "/majitel", nazov: "Prehľad", ikona: LayoutDashboard },
+  { href: "/majitel/planovanie", nazov: "Plánovanie", ikona: CalendarRange },
   { href: "/majitel/kontrola", nazov: "Na kontrolu", ikona: ClipboardCheck, kluc: "kontrola" },
   { href: "/majitel/zakazky", nazov: "Zákazky", ikona: Briefcase },
   { href: "/majitel/vyuctovanie", nazov: "Vyúčtovanie", ikona: FileText, kluc: "faktury" },

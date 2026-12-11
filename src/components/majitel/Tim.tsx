@@ -78,7 +78,7 @@ export function Tim() {
           min={1}
           max={60}
           value={demo.nastavenia.maxDniSpat}
-          onChange={(event) => demo.nastavNastavenia({ maxDniSpat: Number(event.target.value) || 14 })}
+          onChange={(event) => demo.nastavNastavenia({ ...demo.nastavenia, maxDniSpat: Number(event.target.value) || 14 })}
           className="h-10 w-20 rounded-xl px-2 text-right ring-1 ring-stone-200"
         />
       </label>

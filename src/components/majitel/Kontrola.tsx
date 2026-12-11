@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useDemo } from "@/context/DemoProvider";
 import { cinnosti, menoLudi, zakazka, zamestnanec } from "@/lib/data";
 import { cas, datum, denVTyzdniVelky, eur, minutyAkoText, mnozstvoText, textCakajucichDni } from "@/lib/format";
+import { planVsSkutocnost } from "@/lib/planovanie";
 import { slovoZapisal } from "@/lib/popisy";
-import type { DennyZapis } from "@/lib/types";
+import type { DennyZapis, PlanUloha } from "@/lib/types";
 import { blokJeBezRozpisu, blokMinuty, hodinyZMinut, minutyCasu, prekryvajuSa, sadzbaOdpadu, trvanieMinuty, upozorneniaZapisu, strojProblemy } from "@/lib/vypocty";
 export function Kontrola() {
   const demo = useDemo();
@@ -92,6 +93,9 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
   ];
   const bezRozpisu = zapis.bloky.some((blok) => blokJeBezRozpisu(blok));
   const iny = demo.zapisy.find((polozka) => polozka.id !== zapis.id && prekryvajuSa({ ...zapis, do: zapis.do ?? koniec }, polozka));
+  const ulohyPlanu = (demo.plany.find((plan) => plan.datum === zapis.datum)?.partie ?? [])
+    .flatMap((partia) => partia.ulohy.map((uloha) => ({ uloha, ludia: partia.ludia })))
+    .filter((riadok) => riadok.uloha.zapisId === zapis.id || (zapis.ludia.some((id) => riadok.ludia.includes(id)) && zapis.bloky.some((blok) => blok.zakazkaId === riadok.uloha.zakazkaId)));
 
   return (
     <article className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
@@ -118,13 +122,24 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
       )}
       <ol className="mt-4 space-y-2 border-l-2 border-emerald-100 pl-4 text-sm">
         <li><span className="text-stone-500">{cas(zapis.od)}</span> začiatok{zapis.prestavkaMin ? `, prestávka ${minutyAkoText(zapis.prestavkaMin)}` : ""}</li>
-        {zapis.bloky.map((blok, index) => (
+        {zapis.bloky.map((blok, index) => {
+          const planUlohy: PlanUloha | undefined = ulohyPlanu.find((riadok) => riadok.uloha.zakazkaId === blok.zakazkaId)?.uloha
+            ?? ulohyPlanu[index]?.uloha;
+          const porovnanie = planUlohy
+            ? planVsSkutocnost(planUlohy.trvanieMin, blokMinuty(blok))
+            : null;
+          return (
           <li key={`${blok.zakazkaId}-${index}`}>
             <p className="font-semibold">
               {zakazka(blok.zakazkaId)?.nazov}
               {" · "}
               {zakazka(blok.zakazkaId)?.casti.find((cast) => cast.id === (blok.castId ?? "hlavna"))?.nazov ?? "Hlavná práca"}
             </p>
+            {porovnanie ? (
+              <p className={porovnanie.vyrazne ? "font-semibold text-orange-800" : "text-stone-500"}>
+                {porovnanie.text}
+              </p>
+            ) : null}
             <p className="text-stone-600">
               {blok.cinnosti.map((cinnost) => {
                 const definicia = cinnosti.find((polozka) => polozka.id === cinnost.cinnostId);
@@ -187,7 +202,8 @@ function KartaKontroly({ zapis }: { zapis: DennyZapis }) {
               </div>
             ) : null}
           </li>
-        ))}
+          );
+        })}
         <li>
           <span className="text-stone-500">{zapis.do ? cas(zapis.do) : "—"}</span>{" "}
           {zapis.do ? `koniec · ${minutyAkoText(hodinyZMinut(trvanieMinuty(zapis.od, zapis.do, zapis.prestavkaMin)) * 60)}` : "chýba koniec"}

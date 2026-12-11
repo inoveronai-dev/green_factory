@@ -31,9 +31,13 @@ import {
 } from "@/lib/data";
 import { prazdneRozpracovane, type KrokZamestnanca, type Rozpracovane } from "@/lib/rozpracovane";
 import type {
+  CinnostDef,
+  DennyPlan,
   DennyZapis,
   Doklad,
   FirmaNastavenie,
+  Odberatel,
+  PlanUloha,
   MaterialPolozka,
   Nastavenia,
   OdpadSadzba,
@@ -45,6 +49,7 @@ import type {
   Zamestnanec,
   ZiadostOZmenu,
 } from "@/lib/types";
+import { zoznamCinnosti } from "@/lib/planovanie";
 import { dnes, strojProblemy, upravCasZapisu, vypocitajNormy, vypocitajZakazky, ziskZaJul } from "@/lib/vypocty";
 import { rozsahMesiaca, vypocitajVyplatyObdobia } from "@/lib/vyplataObdobie";
 
@@ -70,6 +75,9 @@ interface DemoData {
   ziadosti: ZiadostOZmenu[];
   vyplatyStav: Record<string, "caka" | "skontrolovane" | "vyplatene">;
   nastavenia: Nastavenia;
+  plany: DennyPlan[];
+  odberatelia: Odberatel[];
+  cinnosti: CinnostDef[];
   pouzivatel: Pouzivatel | null;
   toast: string | null;
   ukazToast: (text: string) => void;
@@ -102,6 +110,10 @@ interface DemoData {
     zaznam: { zakazkaId: string; ludia: string[]; od: string } | "hotovo",
   ) => void;
   ulozPlan: (zaznam: TerenZaznam) => void;
+  ulozDennyPlan: (plan: DennyPlan) => void;
+  nastavUlohu: (datum: string, ulohaId: string, dalsia: Partial<PlanUloha>) => void;
+  pridajCinnost: (cinnost: CinnostDef) => void;
+  ulozOdberatela: (odberatel: Odberatel) => void;
 }
 
 const DemoContext = createContext<DemoData | null>(null);
@@ -432,6 +444,42 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setToast("Deň je naplánovaný");
   }, []);
 
+  const ulozDennyPlan = useCallback((plan: DennyPlan) => {
+    zmenStav((aktualny) => ({
+      ...aktualny,
+      plany: [...aktualny.plany.filter((polozka) => polozka.datum !== plan.datum), plan].sort((a, b) => a.datum.localeCompare(b.datum)),
+    }));
+  }, []);
+
+  const nastavUlohu = useCallback((datum: string, ulohaId: string, dalsia: Partial<PlanUloha>) => {
+    zmenStav((aktualny) => ({
+      ...aktualny,
+      plany: aktualny.plany.map((plan) => plan.datum !== datum ? plan : {
+        ...plan,
+        partie: plan.partie.map((partia) => ({
+          ...partia,
+          ulohy: partia.ulohy.map((uloha) => uloha.id === ulohaId ? { ...uloha, ...dalsia } : uloha),
+        })),
+      }),
+    }));
+  }, []);
+
+  const pridajCinnost = useCallback((cinnost: CinnostDef) => {
+    zmenStav((aktualny) => ({
+      ...aktualny,
+      cinnostiVlastne: [...aktualny.cinnostiVlastne.filter((polozka) => polozka.id !== cinnost.id), cinnost],
+    }));
+  }, []);
+
+  const ulozOdberatela = useCallback((odberatel: Odberatel) => {
+    zmenStav((aktualny) => ({
+      ...aktualny,
+      odberatelia: aktualny.odberatelia.some((polozka) => polozka.id === odberatel.id)
+        ? aktualny.odberatelia.map((polozka) => polozka.id === odberatel.id ? odberatel : polozka)
+        : [...aktualny.odberatelia, odberatel],
+    }));
+  }, []);
+
   const setOffline = useCallback((hodnota: boolean) => {
     zmenStav((aktualny) => ({ ...aktualny, offline: hodnota }));
   }, []);
@@ -457,6 +505,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       ziadosti: stav.ziadosti,
       vyplatyStav: stav.vyplatyStav,
       nastavenia: stav.nastavenia,
+      plany: stav.plany ?? [],
+      odberatelia: stav.odberatelia ?? [],
+      cinnosti: zoznamCinnosti(stav.cinnostiVlastne ?? []),
       pouzivatel,
       toast,
       ukazToast,
@@ -487,6 +538,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       nastavRozpracovane,
       nastavTeren,
       ulozPlan,
+      ulozDennyPlan,
+      nastavUlohu,
+      pridajCinnost,
+      ulozOdberatela,
     }),
     [
       stav,
@@ -520,6 +575,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       nastavRozpracovane,
       nastavTeren,
       ulozPlan,
+      ulozDennyPlan,
+      nastavUlohu,
+      pridajCinnost,
+      ulozOdberatela,
       revizia,
     ],
   );

@@ -7,13 +7,14 @@ import { kategorijeMaterialu, jednotkyOdpadu, noveId } from "@/lib/data";
 import { eur } from "@/lib/format";
 import type { JednotkaOdpadu, JednotkaStroja, KategoriaMaterialu, MaterialPolozka, OdpadSadzba, SpecifickaPraca, StrojDef, TypOdpadu } from "@/lib/types";
 
-type Zalozka = "material" | "odpad" | "stroje" | "prace";
+type Zalozka = "material" | "odpad" | "stroje" | "prace" | "cinnosti";
 
 const zalozky: { id: Zalozka; nazov: string }[] = [
   { id: "material", nazov: "Materiál" },
   { id: "odpad", nazov: "Odvoz odpadu" },
   { id: "stroje", nazov: "Stroje" },
   { id: "prace", nazov: "Špecifické práce" },
+  { id: "cinnosti", nazov: "Činnosti" },
 ];
 
 function skupinaKategorie(kategoria: KategoriaMaterialu): { skupina: string; podskupina?: string } {
@@ -48,6 +49,33 @@ export function Kniznica() {
       {zalozka === "odpad" ? <OdpadTab /> : null}
       {zalozka === "stroje" ? <StrojeTab /> : null}
       {zalozka === "prace" ? <PraceTab /> : null}
+      {zalozka === "cinnosti" ? <CinnostiTab /> : null}
+    </div>
+  );
+}
+
+function CinnostiTab() {
+  const demo = useDemo();
+  const [nazov, setNazov] = useState("");
+  return (
+    <div className="space-y-3">
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!nazov.trim()) return;
+          demo.pridajCinnost({ id: noveId("cin"), nazov: nazov.trim(), ikona: "leaf" });
+          setNazov("");
+        }}
+      >
+        <input value={nazov} onChange={(event) => setNazov(event.target.value)} placeholder="Nová činnosť" className="h-11 min-w-48 flex-1 rounded-xl px-3 ring-1 ring-stone-200 outline-none" />
+        <Button type="submit">Pridať činnosť</Button>
+      </form>
+      <ul className="divide-y divide-stone-100 rounded-2xl bg-white shadow-sm ring-1 ring-emerald-950/5">
+        {demo.cinnosti.map((polozka) => (
+          <li key={polozka.id} className="px-4 py-3 text-sm font-semibold">{polozka.nazov}</li>
+        ))}
+      </ul>
     </div>
   );
 }

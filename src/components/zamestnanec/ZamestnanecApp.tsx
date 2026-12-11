@@ -46,7 +46,8 @@ import {
 import { cinnosti, dniMesiaca, indexPondelok, jednotkyOdpadu, kategorijeMaterialu, menoLudi, nazovMesiaca, noveId, posunDen, ulozFotku, zakazka, zmensiFotku, zobrazAdresu } from "@/lib/data";
 import { chybaZapisuZamestnanca, zapisDoHistorie } from "@/lib/data/pravidla";
 import { cas, datum, denVTyzdniVelky, eur, minutyAkoText } from "@/lib/format";
-import type { BlokPrace, CinnostDef, DennyZapis, FotkaZaznam, JednotkaOdpadu } from "@/lib/types";
+import { ulohyCloveka } from "@/lib/planovanie";
+import type { BlokPrace, CinnostDef, DennyZapis, FotkaZaznam, JednotkaOdpadu, PlanUloha } from "@/lib/types";
 import { aktualnyMesiac, blokMinuty, casZMinut, dnes, hodinyZMinut, minutyCasu, terazZaokruhlene, trvanieMinuty, tyzdneVMesiaci } from "@/lib/vypocty";
 import { cn } from "@/lib/utils";
 
@@ -142,6 +143,8 @@ export function ZamestnanecApp() {
   const [navratDokladu, setNavratDokladu] = useState<KrokZamestnanca>("domov");
   const [jednotkyOdpad, setJednotkyOdpad] = useState<Record<string, JednotkaOdpadu>>({});
   const [zvacsena, setZvacsena] = useState<string | null>(null);
+  const [zajtraOtvorene, setZajtraOtvorene] = useState(false);
+  const [dalsiaUloha, setDalsiaUloha] = useState<{ uloha: PlanUloha; ludia: string[] } | null>(null);
 
   const ja = demo.pouzivatel;
   const jaId = ja?.id ?? "";
@@ -150,6 +153,8 @@ export function ZamestnanecApp() {
   const aktivni = demo.zamestnanci.filter((osoba) => osoba.aktivny !== false);
   const dnesIso = dnes();
   const mojPlan = demo.teren.find((zaznam) => zaznam.plan && zaznam.ludia.includes(jaId) && (zaznam.datum ?? dnesIso) === dnesIso);
+  const planDnes = ulohyCloveka(demo.plany.find((plan) => plan.datum === dnesIso), jaId);
+  const planZajtra = ulohyCloveka(demo.plany.find((plan) => plan.datum === posunDen(dnesIso, 1)), jaId);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -194,6 +199,81 @@ export function ZamestnanecApp() {
     nastav(prazdneRozpracovane());
   }
 
+  function zacatUlohu(uloha: PlanUloha, ludia: string[], doplnit = false) {
+    const teraz = terazZaokruhlene();
+    const od = uloha.od ?? teraz;
+    const doCasu = uloha.do ?? casZMinut(minutyCasu(od) + Math.max(15, uloha.trvanieMin));
+    if (uloha.stav === "caka") demo.nastavUlohu(dnesIso, uloha.id, { stav: "prebieha" });
+    nastav({
+      ...prazdneRozpracovane(),
+      krok: doplnit ? "ulohaHotovo" : "praca",
+      datum: dnesIso,
+      zakazkaId: uloha.zakazkaId,
+      castId: "hlavna",
+      ludia: ludia.filter((id) => id !== jaId),
+      cinnosti: [...uloha.ukony],
+      od,
+      doCasu,
+      aktualnyOd: od,
+      aktualnyDo: doCasu,
+      planUlohaId: uloha.id,
+      poznamkaPlanu: uloha.poznamka,
+      bezRozpisu: uloha.ukony.length === 0,
+    });
+  }
+
+  function ukoncitDen() {
+    nastav({ ...prazdneRozpracovane(), krok: "suhrnPlanu", datum: dnesIso });
+  }
+
+  function ulozSplnenuUlohu() {
+    const minuty = Math.max(15, trvanieMinuty(stav.od, stav.doCasu, 0));
+    const podiel = stav.cinnosti.length ? Math.max(15, Math.floor(minuty / stav.cinnosti.length / 15) * 15) : 0;
+    const cinnostiZapis = stav.cinnosti.map((id, index) => ({
+      cinnostId: id,
+      minuty: index === stav.cinnosti.length - 1 ? Math.max(15, minuty - podiel * (stav.cinnosti.length - 1)) : podiel,
+    }));
+    const zapis: DennyZapis = {
+      id: noveId("z"),
+      datum: stav.datum,
+      ludia: [jaId, ...stav.ludia.filter((id) => id !== jaId)],
+      zapisal: jaId,
+      stav: "rozpracovane",
+      od: stav.od,
+      do: stav.doCasu,
+      prestavkaMin: 0,
+      bloky: [{
+        zakazkaId: stav.zakazkaId ?? "",
+        castId: stav.castId ?? "hlavna",
+        cinnosti: cinnostiZapis,
+        material: [],
+        stroje: [],
+        odpad: stav.odpad.filter((polozka) => polozka.mnozstvo > 0),
+        fotky: stav.fotky,
+        specificke: [],
+        bezRozpisu: cinnostiZapis.length === 0,
+        pracaMin: cinnostiZapis.length === 0 ? minuty : undefined,
+        cestaMin: 0,
+        dovozMin: 0,
+        nakladanieMin: 0,
+        prestojMin: 0,
+      }],
+      historia: stav.poznamkaPlanu ? [{ id: noveId("h"), kedy: new Date().toISOString(), kto: jaMeno, popis: stav.poznamkaPlanu }] : [],
+    };
+    demo.pridatZapis(zapis);
+    if (stav.planUlohaId) {
+      demo.nastavUlohu(stav.datum, stav.planUlohaId, { stav: "hotovo", zapisId: zapis.id, od: stav.od, do: stav.doCasu });
+    }
+    const zostava = ulohyCloveka(demo.plany.find((plan) => plan.datum === stav.datum), jaId)
+      .find((riadok) => riadok.uloha.id !== stav.planUlohaId && riadok.uloha.stav !== "hotovo");
+    if (zostava) {
+      setDalsiaUloha({ uloha: zostava.uloha, ludia: zostava.ludia });
+      nastav({ ...prazdneRozpracovane(), krok: "dalsia" });
+    } else {
+      nastav(prazdneRozpracovane());
+    }
+  }
+
   return (
     <div className="flex min-h-full flex-col bg-[#eef6ef] text-[18px] text-stone-900">
       <AppLista />
@@ -222,6 +302,9 @@ export function ZamestnanecApp() {
       {stav.krok === "den" && <DenKalendara />}
       {stav.krok === "doplnit" && <DoplnitDen />}
       {stav.krok === "volno" && <NahlasitVolno />}
+      {stav.krok === "ulohaHotovo" && <UlohaHotovo />}
+      {stav.krok === "dalsia" && <DalsiaUloha />}
+      {stav.krok === "suhrnPlanu" && <SuhrnPlanu />}
       {stav.krok === "doplnenie" && <Doplnenie />}
       {stav.krok === "doplnenieCas" && <DoplnenieCas />}
       {stav.krok === "doplnenieUprava" && <DoplnenieUprava />}
@@ -265,6 +348,147 @@ export function ZamestnanecApp() {
     );
   }
 
+  function PlanZoznam({ nadpis, riadky, daSaZacat }: { nadpis: string; riadky: { ludia: string[]; uloha: PlanUloha }[]; daSaZacat: boolean }) {
+    const stavText = { caka: "Čaká", prebieha: "Prebieha", hotovo: "Hotovo" } as const;
+    return (
+      <section className="mt-5">
+        {nadpis ? <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">{nadpis}</p> : null}
+        <div className="mt-2 space-y-2">
+          {riadky.map(({ uloha, ludia }) => {
+            const polozka = zakazka(uloha.zakazkaId);
+            const kolegovia = ludia.filter((id) => id !== jaId);
+            return (
+              <article key={uloha.id} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-emerald-950/5">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-xl font-semibold leading-tight">{polozka?.nazovKratky ?? polozka?.nazov}</h2>
+                  <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", uloha.stav === "hotovo" ? "bg-emerald-100 text-emerald-800" : uloha.stav === "prebieha" ? "bg-orange-100 text-orange-800" : "bg-stone-100 text-stone-600")}>{stavText[uloha.stav]}</span>
+                </div>
+                <p className="mt-1 text-base text-stone-600">{uloha.od && uloha.do ? `${cas(uloha.od)} – ${cas(uloha.do)}` : minutyAkoText(uloha.trvanieMin)}</p>
+                {polozka?.adresa ? (
+                  <a href={`https://maps.google.com/?q=${encodeURIComponent(polozka.adresa)}`} target="_blank" rel="noreferrer" className="mt-1 flex items-start gap-2 text-base text-emerald-800">
+                    <MapPin className="mt-1 h-4 w-4 shrink-0" />
+                    {zobrazAdresu(polozka.adresa, demo.firma.region)}
+                  </a>
+                ) : null}
+                {uloha.ukony.length ? <p className="mt-1 text-sm text-stone-600">{uloha.ukony.map((id) => demo.cinnosti.find((cinnost) => cinnost.id === id)?.nazov).filter(Boolean).join(", ")}</p> : null}
+                {uloha.poznamka ? <p className="mt-1 text-sm text-stone-500">{uloha.poznamka}</p> : null}
+                {kolegovia.length ? <p className="mt-1 text-sm text-stone-600">S tebou ide {menoLudi(kolegovia)}</p> : null}
+                {daSaZacat && uloha.stav !== "hotovo" ? (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button onClick={() => zacatUlohu(uloha, ludia, false)}>{uloha.stav === "prebieha" ? "Pokračovať" : "Začať"}</Button>
+                    <Button variant="outline" onClick={() => zacatUlohu(uloha, ludia, true)}>Doplniť</Button>
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  function UlohaHotovo() {
+    const polozka = zakazka(stav.zakazkaId ?? "");
+    const odpad = stav.odpad.find((riadok) => riadok.odpadId === "bio")?.mnozstvo ?? 0;
+    function nastavOdpad(dalsie: number) {
+      nastav((aktual) => ({
+        ...aktual,
+        odpad: dalsie > 0 ? [{ odpadId: "bio", mnozstvo: dalsie, jednotka: "m3" }] : [],
+      }));
+    }
+    return (
+      <div className="px-4 py-5">
+        <Spat na="praca" />
+        <h1 className="text-3xl font-semibold">Hotovo</h1>
+        <p className="mt-1 text-base text-stone-600">{polozka?.nazov}</p>
+        <p className="mt-4 text-center text-3xl font-semibold">{cas(stav.od)} – {cas(stav.doCasu)}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => nastav((aktual) => ({ ...aktual, od: casZMinut(Math.max(5 * 60, minutyCasu(aktual.od) - 15)) }))}>Začiatok −15</Button>
+          <Button variant="outline" onClick={() => nastav((aktual) => ({ ...aktual, od: casZMinut(minutyCasu(aktual.od) + 15) }))}>Začiatok +15</Button>
+          <Button variant="outline" onClick={() => nastav((aktual) => ({ ...aktual, doCasu: casZMinut(Math.max(minutyCasu(aktual.od) + 15, minutyCasu(aktual.doCasu) - 15)) }))}>Koniec −15</Button>
+          <Button variant="outline" onClick={() => nastav((aktual) => ({ ...aktual, doCasu: casZMinut(minutyCasu(aktual.doCasu) + 15) }))}>Koniec +15</Button>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {demo.cinnosti.filter((cinnost) => cinnost.id !== "ine").map((cinnost) => {
+            const zapnute = stav.cinnosti.includes(cinnost.id);
+            return (
+              <button
+                key={cinnost.id}
+                type="button"
+                onClick={() => nastav((aktual) => ({
+                  ...aktual,
+                  cinnosti: zapnute ? aktual.cinnosti.filter((id) => id !== cinnost.id) : [...aktual.cinnosti, cinnost.id],
+                }))}
+                className={cn("rounded-full px-3 py-1.5 text-sm font-semibold", zapnute ? "bg-emerald-700 text-white" : "bg-white ring-1 ring-stone-200")}
+              >
+                {cinnost.nazov}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex items-center justify-between rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-200">
+          <span className="font-semibold">Odvoz bioodpadu</span>
+          <span className="flex items-center gap-2">
+            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100" onClick={() => nastavOdpad(odpad - 1)}><Minus /></button>
+            <span className="w-16 text-center text-sm font-semibold">{odpad ? `${odpad} m³` : "0"}</span>
+            <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white" onClick={() => nastavOdpad(odpad + 1)}><Plus /></button>
+          </span>
+        </div>
+        <input value={stav.poznamkaPlanu} onChange={(event) => nastav((aktual) => ({ ...aktual, poznamkaPlanu: event.target.value }))} placeholder="Poznámka" className="mt-3 h-14 w-full rounded-2xl bg-white px-4 ring-1 ring-stone-200 outline-none" />
+        <label className="mt-3 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-stone-200">
+          <Camera className="h-5 w-5" /> Pridať fotku
+          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => void pridajFotky(event.target.files)} />
+        </label>
+        <Button size="xl" className="mt-5 w-full" onClick={ulozSplnenuUlohu}>Uložiť a ďalej</Button>
+      </div>
+    );
+  }
+
+  function SuhrnPlanu() {
+    const moje = demo.zapisy.filter((zapis) => zapis.datum === dnesIso && (zapis.zapisal === jaId || zapis.ludia.includes(jaId)));
+    return (
+      <div className="px-4 py-5">
+        <Spat na="domov" />
+        <h1 className="text-3xl font-semibold">Súhrn dňa</h1>
+        <div className="mt-4 space-y-2">
+          {moje.map((zapis) => (
+            <article key={zapis.id} className="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+              <p className="font-semibold">{zapis.bloky.map((blok) => zakazka(blok.zakazkaId)?.nazovKratky).filter(Boolean).join(", ")}</p>
+              <p className="text-sm text-stone-600">{cas(zapis.od)}{zapis.do ? ` – ${cas(zapis.do)}` : ""}</p>
+            </article>
+          ))}
+          {!moje.length ? <p className="text-stone-600">Dnes ešte nie je zapísaná úloha.</p> : null}
+        </div>
+        <Button
+          size="xl"
+          className="mt-5 w-full"
+          disabled={!moje.some((zapis) => zapis.stav === "rozpracovane")}
+          onClick={() => {
+            for (const zapis of moje.filter((polozka) => polozka.stav === "rozpracovane")) {
+              demo.pridatZapis({ ...zapis, stav: "na_kontrolu" });
+            }
+            nastav({ ...prazdneRozpracovane(), krok: "odoslane" });
+          }}
+        >
+          Odoslať na kontrolu
+        </Button>
+      </div>
+    );
+  }
+
+  function DalsiaUloha() {
+    if (!dalsiaUloha) return null;
+    const polozka = zakazka(dalsiaUloha.uloha.zakazkaId);
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+        <h1 className="text-3xl font-semibold">Ďalej: {polozka?.nazovKratky}</h1>
+        <p className="mt-2 text-lg text-stone-600">{dalsiaUloha.uloha.od && dalsiaUloha.uloha.do ? `${cas(dalsiaUloha.uloha.od)} – ${cas(dalsiaUloha.uloha.do)}` : minutyAkoText(dalsiaUloha.uloha.trvanieMin)}</p>
+        <Button size="xl" className="mt-8 w-full" onClick={() => zacatUlohu(dalsiaUloha.uloha, dalsiaUloha.ludia, false)}>Začať</Button>
+        <Button size="lg" variant="outline" className="mt-2 w-full" onClick={spatDomov}>Späť na plán</Button>
+      </div>
+    );
+  }
+
   function Domov() {
     const plan = mojPlan ? zakazka(mojPlan.zakazkaId) : undefined;
     const odoslany = demo.zapisy.find((zapis) => zapis.datum === dnesIso && zapis.zapisal === jaId && zapis.do);
@@ -287,6 +511,8 @@ export function ZamestnanecApp() {
           <section className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-emerald-950/5">
             <p className="text-lg font-semibold">Zatiaľ nemáš žiadne zákazky. Administrátor ich pridá.</p>
           </section>
+        ) : planDnes.length ? (
+          <PlanZoznam nadpis="Plán na dnes" riadky={planDnes} daSaZacat />
         ) : odoslany ? (
           <section className="mt-5 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
             <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Dnes je odoslané</p>
@@ -311,6 +537,18 @@ export function ZamestnanecApp() {
               </p>
             ) : null}
           </section>
+        ) : null}
+        {planZajtra.length ? (
+          <section className="mt-3 rounded-2xl bg-white ring-1 ring-stone-200">
+            <button type="button" onClick={() => setZajtraOtvorene((hodnota) => !hodnota)} className="flex w-full items-center justify-between px-4 py-3 text-left font-semibold">
+              Zajtra
+              <span className="text-sm text-stone-500">{planZajtra.length}</span>
+            </button>
+            {zajtraOtvorene ? <div className="space-y-2 px-3 pb-3"><PlanZoznam nadpis="" riadky={planZajtra} daSaZacat={false} /></div> : null}
+          </section>
+        ) : null}
+        {planDnes.some((riadok) => riadok.uloha.stav === "hotovo") ? (
+          <Button size="lg" variant="outline" className="mt-3 w-full" onClick={ukoncitDen}>Ukončiť deň</Button>
         ) : null}
         {maZakazky ? (
           <Button size="xl" className="mt-5 w-full" variant={odoslany ? "outline" : "default"} onClick={() => krok("kde")}>
@@ -606,15 +844,19 @@ export function ZamestnanecApp() {
         <Button
           size="xl"
           className="mt-5 w-full"
-          onClick={() =>
+          onClick={() => {
+            if (stav.planUlohaId) {
+              nastav((aktual) => ({ ...aktual, krok: "ulohaHotovo" }));
+              return;
+            }
             nastav((aktual) => {
               const navrh = Math.max(minutyCasu(aktual.od) + 15, minutyCasu(terazZaokruhlene()));
               const doCasu = casZMinut(navrh);
               return { ...aktual, doCasu, aktualnyDo: terazZaokruhlene(), krok: "odchodCas" };
-            })
-          }
+            });
+          }}
         >
-          Odchádzame zo zákazky
+          {stav.planUlohaId ? "Hotovo" : "Odchádzame zo zákazky"}
         </Button>
       </div>
     );

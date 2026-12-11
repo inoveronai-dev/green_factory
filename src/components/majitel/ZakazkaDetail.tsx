@@ -10,7 +10,9 @@ import { useDemo, useVypocty } from "@/context/DemoProvider";
 import { cinnosti, klucObdobia, noveId, obdobiaZakazky, obdobieIdPreDatum, zamestnanec, zobrazAdresu } from "@/lib/data";
 import { cas, datum, eur, eurZnak, hodinyAMinuty, hodinyTabulka, mh, mnozstvoText, obdobieZakazky } from "@/lib/format";
 import { zostavFakturu } from "@/lib/faktura";
-import type { Zakazka } from "@/lib/types";
+import { UdrzbaForm } from "@/components/majitel/UdrzbaForm";
+import { prazdnaUdrzba, priemernyCasNavstevy } from "@/lib/planovanie";
+import type { Odberatel, Zakazka } from "@/lib/types";
 import { blokMinuty, hodinyZMinut, sadzbaOdpadu, vzorecTrzby, vzorecZisku } from "@/lib/vypocty";
 
 export function ZakazkaDetail({ id }: { id: string }) {
@@ -228,6 +230,7 @@ function NastavenieZakazky({
         <label className="text-sm font-semibold">Zákazník
           <input value={zakazka.zakaznik} onChange={(event) => uloz({ zakaznik: event.target.value })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
         </label>
+        <OdberatelPole zakazka={zakazka} onChange={uloz} />
         <label className="text-sm font-semibold sm:col-span-2">Adresa
           <input value={zakazka.adresa} onChange={(event) => uloz({ adresa: event.target.value })} className="mt-1 h-11 w-full rounded-xl px-2 font-normal ring-1 ring-stone-200" />
         </label>
@@ -249,6 +252,8 @@ function NastavenieZakazky({
           Účtovať stroje zákazníkovi
         </label>
       </div>
+      <UdrzbaForm hodnota={zakazka.udrzba ?? prazdnaUdrzba()} onChange={(udrzba) => uloz({ udrzba })} />
+      {zakazka.udrzba?.zapnuta ? <PriemerNavstevy zakazkaId={zakazka.id} obvykly={zakazka.udrzba.obvyklyCasMin} /> : null}
       {zakazka.stav === "hotovo" ? (
         <p className="mt-3 text-sm font-semibold text-stone-500">Zákazka je ukončená a zamestnancom sa nezobrazuje.</p>
       ) : (
@@ -274,6 +279,53 @@ function NastavenieZakazky({
         </div>
       </div>
     </section>
+  );
+}
+
+function OdberatelPole({ zakazka, onChange }: { zakazka: Zakazka; onChange: (dalsia: Partial<Zakazka>) => void }) {
+  const demo = useDemo();
+  const [novy, setNovy] = useState("");
+  return (
+    <label className="text-sm font-semibold sm:col-span-2">Odberateľ
+      <div className="mt-1 flex flex-wrap gap-2">
+        <select
+          value={zakazka.odberatelId ?? ""}
+          onChange={(event) => onChange({ odberatelId: event.target.value || undefined })}
+          className="h-11 min-w-48 flex-1 rounded-xl px-2 font-normal ring-1 ring-stone-200"
+        >
+          <option value="">— rovnaký ako zákazník —</option>
+          {demo.odberatelia.map((odberatel) => (
+            <option key={odberatel.id} value={odberatel.id}>{odberatel.nazov}</option>
+          ))}
+        </select>
+        <input value={novy} onChange={(event) => setNovy(event.target.value)} placeholder="Nový odberateľ" className="h-11 min-w-40 flex-1 rounded-xl px-2 font-normal ring-1 ring-stone-200" />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            if (!novy.trim()) return;
+            const zaznam: Odberatel = { id: noveId("odb"), nazov: novy.trim(), adresa: "" };
+            demo.ulozOdberatela(zaznam);
+            onChange({ odberatelId: zaznam.id });
+            setNovy("");
+          }}
+        >
+          Pridať
+        </Button>
+      </div>
+    </label>
+  );
+}
+
+function PriemerNavstevy({ zakazkaId, obvykly }: { zakazkaId: string; obvykly: number }) {
+  const demo = useDemo();
+  const priemer = priemernyCasNavstevy(zakazkaId, demo.zapisy);
+  if (priemer == null) return null;
+  return (
+    <p className="mt-3 text-sm text-stone-600">
+      Priemerný skutočný čas návštevy: <span className="font-semibold">{hodinyAMinuty(priemer / 60)}</span>
+      {" "}(obvyklý {hodinyAMinuty(obvykly / 60)}).
+    </p>
   );
 }
 

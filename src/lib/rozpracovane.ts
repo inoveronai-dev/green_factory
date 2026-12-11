@@ -29,7 +29,10 @@ export type KrokZamestnanca =
   | "doplnenie"
   | "doplnenieCas"
   | "doplnenieUprava"
-  | "volno";
+  | "volno"
+  | "ulohaHotovo"
+  | "dalsia"
+  | "suhrnPlanu";
 
 export interface Rozpracovane {
   krok: KrokZamestnanca;
@@ -64,6 +67,9 @@ export interface Rozpracovane {
   prvyOd: string | null;
   doplnaZapisId: string | null;
   denKalendara: string | null;
+  /** Úloha z plánu dňa, ktorú zamestnanec práve plní. */
+  planUlohaId: string | null;
+  poznamkaPlanu: string;
 }
 
 export function prazdneRozpracovane(): Rozpracovane {
@@ -101,5 +107,7 @@ export function prazdneRozpracovane(): Rozpracovane {
     prvyOd: null,
     doplnaZapisId: null,
     denKalendara: null,
+    planUlohaId: null,
+    poznamkaPlanu: "",
   };
 }

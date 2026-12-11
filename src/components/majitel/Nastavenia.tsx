@@ -11,6 +11,11 @@ export function Nastavenia() {
   const demo = useDemo();
   const [firma, setFirma] = useState<FirmaNastavenie>(demo.firma);
   const [dni, setDni] = useState(demo.nastavenia.maxDniSpat);
+  const [denOd, setDenOd] = useState(demo.nastavenia.denOd);
+  const [denDo, setDenDo] = useState(demo.nastavenia.denDo);
+  const [prestavkaOd, setPrestavkaOd] = useState(demo.nastavenia.prestavkaOd);
+  const [prestavkaMin, setPrestavkaMin] = useState(demo.nastavenia.prestavkaMin);
+  const [presunMin, setPresunMin] = useState(demo.nastavenia.presunMin);
 
   function pole(kluc: keyof FirmaNastavenie, nazov: string, typ = "text") {
     return (
@@ -79,7 +84,14 @@ export function Nastavenia() {
             className="h-11 w-24 rounded-xl px-2 text-right ring-1 ring-stone-200"
           />
         </label>
-        <Button className="mt-4" variant="outline" onClick={() => demo.nastavNastavenia({ maxDniSpat: Math.max(1, dni) })}>Uložiť pravidlo</Button>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Začiatok dňa<input value={denOd} onChange={(event) => setDenOd(event.target.value)} className="mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200" /></label>
+          <label className="text-sm font-semibold">Koniec dňa<input value={denDo} onChange={(event) => setDenDo(event.target.value)} className="mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200" /></label>
+          <label className="text-sm font-semibold">Prestávka od<input value={prestavkaOd} onChange={(event) => setPrestavkaOd(event.target.value)} className="mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200" /></label>
+          <label className="text-sm font-semibold">Prestávka (min)<input type="number" min={0} step={15} value={prestavkaMin} onChange={(event) => setPrestavkaMin(Number(event.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200" /></label>
+          <label className="text-sm font-semibold">Presun medzi lokalitami (min)<input type="number" min={0} step={15} value={presunMin} onChange={(event) => setPresunMin(Number(event.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200" /></label>
+        </div>
+        <Button className="mt-4" variant="outline" onClick={() => demo.nastavNastavenia({ ...demo.nastavenia, maxDniSpat: Math.max(1, dni), denOd, denDo, prestavkaOd, prestavkaMin, presunMin })}>Uložiť pravidlo</Button>
       </section>
 
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">

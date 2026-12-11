@@ -9,8 +9,10 @@ import { InfoTip } from "@/components/InfoTip";
 import { Button } from "@/components/ui/button";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
 import { noveId } from "@/lib/data";
-import { eur, hodinyTabulka, obdobieZakazky } from "@/lib/format";
+import { UdrzbaForm } from "@/components/majitel/UdrzbaForm";
+import { datum, eur, hodinyTabulka, obdobieZakazky } from "@/lib/format";
 import type { TypZakazky, VyuctovanieRezim, Zakazka } from "@/lib/types";
+import { prazdnaUdrzba, terminUdrzby } from "@/lib/planovanie";
 import { dnes, vzorecZisku } from "@/lib/vypocty";
 
 export function Zakazky() {
@@ -18,6 +20,9 @@ export function Zakazky() {
   const { zakazky } = demo;
   const { vysledky } = useVypocty();
   const [nova, setNova] = useState(false);
+  const [lenUdrzby, setLenUdrzby] = useState(false);
+  const dnesIso = dnes();
+  const zoznam = lenUdrzby ? zakazky.filter((polozka) => polozka.udrzba?.zapnuta) : zakazky;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -25,7 +30,10 @@ export function Zakazky() {
           <h1 className="text-3xl font-semibold tracking-tight">Zákazky</h1>
           <p className="text-stone-600">Čísla za celú zákazku od jej začiatku.</p>
         </div>
-        <Button onClick={() => setNova((hodnota) => !hodnota)}>Nová zákazka</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={lenUdrzby ? "default" : "outline"} onClick={() => setLenUdrzby((hodnota) => !hodnota)}>Pravidelné údržby</Button>
+          <Button onClick={() => setNova((hodnota) => !hodnota)}>Nová zákazka</Button>
+        </div>
       </div>
       {nova ? <NovaZakazka onHotovo={() => setNova(false)} /> : null}
       {!zakazky.length ? <Prazdny ikona={Briefcase} text="Zatiaľ žiadne zákazky." akcia="Nová zákazka" onClick={() => setNova(true)} /> : null}
@@ -35,6 +43,8 @@ export function Zakazky() {
             <tr className="border-b border-stone-100">
               <th className="px-4 py-3 font-medium">Zákazka</th>
               <th className="px-4 py-3 font-medium">Typ</th>
+              <th className="px-4 py-3 font-medium">Naposledy</th>
+              <th className="px-4 py-3 font-medium">Na rade</th>
               <th className="px-4 py-3 font-medium">Hodiny</th>
               <th className="px-4 py-3 font-medium">Tržba</th>
               <th className="px-4 py-3 font-medium">Náklad</th>
@@ -44,9 +54,10 @@ export function Zakazky() {
             </tr>
           </thead>
           <tbody>
-            {zakazky.map((polozka) => {
+            {zoznam.map((polozka) => {
               const vysledok = vysledky.find((riadok) => riadok.zakazkaId === polozka.id);
               if (!vysledok) return null;
+              const termin = terminUdrzby(polozka, demo.zapisy, dnesIso);
               const naklad = vysledok.mzdovyNaklad + vysledok.materialNakup + vysledok.strojeNaklad + vysledok.dokladyNakup + vysledok.odpadNakup + vysledok.specifickeNaklad;
               return (
                 <tr key={polozka.id} className="border-b border-stone-50 last:border-0 hover:bg-emerald-50/40">
@@ -58,6 +69,15 @@ export function Zakazky() {
                     <p className="text-xs text-stone-400">{obdobieZakazky(polozka.obdobieOd, polozka.obdobieDo)}</p>
                   </td>
                   <td className="px-4 py-3"><TypStitok typ={polozka.typ} naviac={polozka.naviac} /></td>
+                  <td className="px-4 py-3 text-stone-600">{termin.posledny ? datum(termin.posledny) : "–"}</td>
+                  <td className="px-4 py-3">
+                    {termin.dalsi ? (
+                      <span className={termin.meskanie > 0 ? "font-semibold text-red-700" : ""}>
+                        {datum(termin.dalsi)}
+                        {termin.meskanie > 0 ? ` · meškanie ${termin.meskanie} ${termin.meskanie === 1 ? "deň" : "dni"}` : ""}
+                      </span>
+                    ) : "–"}
+                  </td>
                   <td className="px-4 py-3">
                     <p className="mb-1 text-xs text-stone-500">{hodinyTabulka(vysledok.hodiny)} / {hodinyTabulka(polozka.planovaneHodiny)}</p>
                     <PlanBar hodnota={vysledok.percentoPlanu} />
@@ -86,6 +106,7 @@ function NovaZakazka({ onHotovo }: { onHotovo: () => void }) {
   const [vyuctovanie, setVyuctovanie] = useState<VyuctovanieRezim>("mesacne");
   const [prirazka, setPrirazka] = useState(0);
   const [stroje, setStroje] = useState(false);
+  const [udrzba, setUdrzba] = useState(prazdnaUdrzba);
   const pole = "mt-1 h-11 w-full rounded-xl px-3 font-normal ring-1 ring-stone-200 outline-none";
 
   function uloz(event: React.FormEvent) {
@@ -113,6 +134,7 @@ function NovaZakazka({ onHotovo }: { onHotovo: () => void }) {
       prirazkaDokladov: prirazka,
       casti: [{ id: "hlavna", nazov: "Hlavná práca" }],
       uctovatStroje: stroje,
+      udrzba,
     };
     ulozZakazku(zaznam);
     onHotovo();
@@ -142,6 +164,7 @@ function NovaZakazka({ onHotovo }: { onHotovo: () => void }) {
       </label>
       <label className="text-sm font-semibold">Prirážka na doklady %<input type="number" min={0} value={prirazka} onChange={(event) => setPrirazka(Number(event.target.value))} className={pole} /></label>
       <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={stroje} onChange={(event) => setStroje(event.target.checked)} />Účtovať stroje</label>
+      <div className="sm:col-span-2"><UdrzbaForm hodnota={udrzba} onChange={setUdrzba} /></div>
       <div className="sm:col-span-2"><Button type="submit">Uložiť zákazku</Button></div>
     </form>
   );

@@ -4,10 +4,12 @@ import { trvanieMinuty, blokMinuty, dnes } from "@/lib/vypocty";
 import type {
   BlokPrace,
   CinnostDef,
+  DennyPlan,
   DennyZapis,
   KategoriaMaterialu,
   MaterialPolozka,
   NormaZaklad,
+  Odberatel,
   Odmena,
   PlanDna,
   StrojDef,
@@ -43,6 +45,11 @@ export const zamestnanci: Zamestnanec[] = [
   { id: "peter", meno: "Peter", iniciály: "PE", pohlavie: "muz", typ: "tpp", rola: "Vedúci partie", hodinovaMzda: 11, koeficientOdvodov: 1.35, fakturacnaSadzba: 28, farba: "#4338ca", odmena: { sposob: "fixna", obdobie: "mesacne", sadzba: 0, fix: 1760, dohodnuteHodiny: 160, nakladovaSadzba: 14.85, nakladovaRucne: false } },
   { id: "lucia", meno: "Lucia", iniciály: "LU", pohlavie: "zena", typ: "brigada", rola: "Brigádnička", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#c2410c", odmena: hodinovaOdmena(7, "tyzdenne", 1.1) },
   { id: "martin", meno: "Martin", iniciály: "MR", pohlavie: "muz", typ: "brigada", rola: "Brigádnik", hodinovaMzda: 7, koeficientOdvodov: 1.1, fakturacnaSadzba: 25, farba: "#be185d", odmena: { sposob: "fix_hodiny", obdobie: "tyzdenne", sadzba: 10, fix: 280, dohodnuteHodiny: 40, nakladovaSadzba: 7.7, nakladovaRucne: false } },
+  { id: "lubos", meno: "Ľuboš", iniciály: "ĽU", pohlavie: "muz", typ: "tpp", rola: "Záhradník", hodinovaMzda: 9.5, koeficientOdvodov: 1.35, fakturacnaSadzba: 26, farba: "#0d9488", odmena: hodinovaOdmena(9.5, "mesacne", 1.35) },
+];
+
+export const odberateliaPovodne: Odberatel[] = [
+  { id: "odb-mesto", nazov: "Mesto (ukážka)", adresa: "Štefánikova trieda 60, Nitra" },
 ];
 
 const bezHistorie = {
@@ -54,6 +61,44 @@ const bezHistorie = {
 };
 
 type ZakazkaBezNoveho = Omit<Zakazka, "vyuctovanie" | "prirazkaDokladov" | "casti" | "uctovatStroje">;
+
+const ukonyUdrzby = ["kosenie", "hrabanie", "vyfukanie", "odvoz-travy"];
+const partiaUdrzby = ["tomas", "lubos"];
+
+function udrzbaZakazka(
+  id: string,
+  nazov: string,
+  kratky: string,
+  adresa: string,
+  opakovanie: "tyzden" | "2tyzdne",
+  casMin: number,
+  odberatelId?: string,
+): ZakazkaBezNoveho {
+  return {
+    id,
+    nazov,
+    nazovKratky: kratky,
+    zakaznik: odberatelId ? "Mesto (ukážka)" : nazov.replace("Údržba – ", ""),
+    adresa,
+    odberatelId,
+    typ: "udrzba",
+    stav: "prebieha",
+    planovaneHodiny: 80,
+    materialVCene: false,
+    pripraveneNaVyuctovanie: true,
+    obdobieOd: "2026-03",
+    obdobieDo: "2026-07",
+    historia: { ...bezHistorie },
+    udrzba: {
+      zapnuta: true,
+      opakovanie,
+      obvyklyCasMin: casMin,
+      ukony: ukonyUdrzby,
+      partia: partiaUdrzby,
+      poznamka: "",
+    },
+  };
+}
 
 function dokonciZakazku(
   zakazka: ZakazkaBezNoveho,
@@ -246,6 +291,12 @@ const zakazkyNedokoncene: ZakazkaBezNoveho[] = [
     obdobieDo: "2026-07",
     historia: { ...bezHistorie },
   },
+  udrzbaZakazka("udrzba-luzianky", "Údržba – Lužianky", "Lužianky", "Hlavná 12, Lužianky", "tyzden", 90, "odb-mesto"),
+  udrzbaZakazka("udrzba-chrenova", "Údržba – Chrenová", "Chrenová", "Chrenová 45, Nitra", "tyzden", 75, "odb-mesto"),
+  udrzbaZakazka("udrzba-zobor", "Údržba – Zobor", "Zobor", "Pod Zoborom 8, Nitra", "tyzden", 90, "odb-mesto"),
+  udrzbaZakazka("udrzba-klokocina", "Údržba – Klokočina", "Klokočina", "Na Hopku 3, Nitra", "2tyzdne", 120),
+  udrzbaZakazka("udrzba-parovske", "Údržba – Párovské Háje", "Párovské Háje", "Párovské Háje 22, Nitra", "2tyzdne", 105),
+  udrzbaZakazka("udrzba-mlynarce", "Údržba – Mlynárce", "Mlynárce", "Mlynárce 7, Nitra", "tyzden", 60),
 ];
 
 export const zakazky: Zakazka[] = zakazkyNedokoncene.map((zakazka) => {
@@ -262,6 +313,7 @@ export const zakazky: Zakazka[] = zakazkyNedokoncene.map((zakazka) => {
   }
   if (zakazka.id === "mesto") return dokonciZakazku(zakazka, { vyuctovanie: "stvrtrocne", uctovatStroje: false });
   if (zakazka.id === "agro") return dokonciZakazku(zakazka, { vyuctovanie: "mesacne", prirazkaDokladov: 10 });
+  if (zakazka.id.startsWith("udrzba-")) return dokonciZakazku(zakazka, { vyuctovanie: "mesacne" });
   return dokonciZakazku(zakazka);
 });
 
@@ -272,6 +324,9 @@ export const cinnosti: CinnostDef[] = [
   { id: "obruba", nazov: "Obruba", ikona: "brick", mnozstvo: { jednotka: "bm", otazka: "Koľko bežných metrov obruby?", navrch: 12 } },
   { id: "travnik", nazov: "Trávnik", ikona: "grid", mnozstvo: { jednotka: "m²", otazka: "Koľko m² trávnika?", navrch: 40 } },
   { id: "strihanie", nazov: "Strihanie", ikona: "trees", mnozstvo: { jednotka: "bm", otazka: "Koľko bežných metrov plota?", navrch: 20 } },
+  { id: "odburinenie", nazov: "Odburinenie", ikona: "leaf" },
+  { id: "vyfukanie", nazov: "Vyfúkanie", ikona: "wind" },
+  { id: "odvoz-travy", nazov: "Odvoz trávy", ikona: "truck" },
   { id: "jazierko", nazov: "Jazierko", ikona: "waves" },
   { id: "upratovanie", nazov: "Upratovanie", ikona: "sparkles" },
   { id: "ine", nazov: "Iné", ikona: "more" },
@@ -630,6 +685,124 @@ export function zobrazAdresu(adresa: string, region: string) {
 
 /** Deň, ku ktorému sú ukážkové dátumy napísané. Po nahratí sa posunú na dnešok. */
 export const UKAZKOVY_DNES = "2026-07-14";
+
+/** Minulé návštevy údržieb, aby „Na rade“ sedelo na zajtra / dnes. */
+export const zapisyUdrzbyPovodne: DennyZapis[] = [
+  {
+    id: "z-udrzba-minule",
+    datum: "2026-07-08",
+    od: "7:30",
+    do: "15:30",
+    prestavkaMin: 30,
+    ludia: ["tomas", "lubos"],
+    zapisal: "tomas",
+    stav: "schvalene",
+    bloky: [
+      { zakazkaId: "udrzba-luzianky", castId: "hlavna", cinnosti: [{ cinnostId: "kosenie", minuty: 90 }], material: [], stroje: [], fotky: [], pracaMin: 90, cestaMin: 0, dovozMin: 0, nakladanieMin: 0, prestojMin: 0 },
+      { zakazkaId: "udrzba-chrenova", castId: "hlavna", cinnosti: [{ cinnostId: "kosenie", minuty: 75 }], material: [], stroje: [], fotky: [], pracaMin: 75, cestaMin: 0, dovozMin: 0, nakladanieMin: 0, prestojMin: 0 },
+      { zakazkaId: "udrzba-zobor", castId: "hlavna", cinnosti: [{ cinnostId: "kosenie", minuty: 90 }], material: [], stroje: [], fotky: [], pracaMin: 90, cestaMin: 0, dovozMin: 0, nakladanieMin: 0, prestojMin: 0 },
+    ],
+  },
+  {
+    id: "z-udrzba-dnes-hotovo",
+    datum: "2026-07-14",
+    od: "7:30",
+    do: "9:00",
+    prestavkaMin: 0,
+    ludia: ["tomas", "lubos"],
+    zapisal: "tomas",
+    stav: "na_kontrolu",
+    bloky: [
+      { zakazkaId: "udrzba-klokocina", castId: "hlavna", cinnosti: [{ cinnostId: "kosenie", minuty: 105 }], material: [], stroje: [], fotky: [], pracaMin: 105, cestaMin: 0, dovozMin: 0, nakladanieMin: 0, prestojMin: 0 },
+    ],
+  },
+];
+
+export const planyPovodne: DennyPlan[] = [
+  {
+    datum: "2026-07-14",
+    partie: [
+      {
+        id: "partia-dnes",
+        ludia: ["tomas", "lubos"],
+        ulohy: [
+          {
+            id: "uloha-dnes-1",
+            zakazkaId: "udrzba-klokocina",
+            trvanieMin: 120,
+            od: "7:30",
+            do: "9:30",
+            ukony: ukonyUdrzby,
+            poznamka: "",
+            stav: "hotovo",
+            zapisId: "z-udrzba-dnes-hotovo",
+          },
+          {
+            id: "uloha-dnes-2",
+            zakazkaId: "udrzba-parovske",
+            trvanieMin: 105,
+            od: "9:45",
+            do: "11:30",
+            ukony: ukonyUdrzby,
+            poznamka: "",
+            stav: "prebieha",
+          },
+          {
+            id: "uloha-dnes-3",
+            zakazkaId: "udrzba-mlynarce",
+            trvanieMin: 60,
+            od: "12:00",
+            do: "13:00",
+            ukony: ukonyUdrzby,
+            poznamka: "Kľúč od brány u suseda",
+            stav: "caka",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    datum: "2026-07-15",
+    partie: [
+      {
+        id: "partia-zajtra",
+        ludia: ["tomas", "lubos"],
+        ulohy: [
+          {
+            id: "uloha-zajtra-1",
+            zakazkaId: "udrzba-luzianky",
+            trvanieMin: 90,
+            od: "7:30",
+            do: "9:00",
+            ukony: ukonyUdrzby,
+            poznamka: "",
+            stav: "caka",
+          },
+          {
+            id: "uloha-zajtra-2",
+            zakazkaId: "udrzba-chrenova",
+            trvanieMin: 75,
+            od: "9:15",
+            do: "10:30",
+            ukony: ukonyUdrzby,
+            poznamka: "",
+            stav: "caka",
+          },
+          {
+            id: "uloha-zajtra-3",
+            zakazkaId: "udrzba-zobor",
+            trvanieMin: 90,
+            od: "10:45",
+            do: "12:15",
+            ukony: ukonyUdrzby,
+            poznamka: "",
+            stav: "caka",
+          },
+        ],
+      },
+    ],
+  },
+];
 
 export function posunUkazkovyDatum(iso: string, dnesIso = dnes()): string {
   return posunDen(iso, dniMedzi(UKAZKOVY_DNES, dnesIso));

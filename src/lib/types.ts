@@ -74,12 +74,58 @@ export interface CastZakazky {
   nazov: string;
 }
 
+export type OpakovanieUdrzby = "tyzden" | "2tyzdne" | "3tyzdne" | "mesiac";
+
+export interface PravidelnaUdrzba {
+  zapnuta: boolean;
+  opakovanie: OpakovanieUdrzby;
+  /** Obvyklý čas práce v minútach, krok 15. */
+  obvyklyCasMin: number;
+  ukony: string[];
+  partia: string[];
+  poznamka: string;
+}
+
+export type StavPlanUlohy = "caka" | "prebieha" | "hotovo";
+
+export interface PlanUloha {
+  id: string;
+  zakazkaId: string;
+  trvanieMin: number;
+  od: string | null;
+  do: string | null;
+  ukony: string[];
+  poznamka: string;
+  stav: StavPlanUlohy;
+  zapisId?: string;
+}
+
+export interface PlanPartia {
+  id: string;
+  ludia: string[];
+  ulohy: PlanUloha[];
+}
+
+export interface DennyPlan {
+  datum: string;
+  partie: PlanPartia[];
+}
+
+export interface Odberatel {
+  id: string;
+  nazov: string;
+  adresa: string;
+}
+
 export interface Zakazka {
   id: string;
   nazov: string;
   nazovKratky: string;
   zakaznik: string;
   adresa: string;
+  /** Spoločný odberateľ, ak sa viac lokalít fakturuje spolu. */
+  odberatelId?: string;
+  udrzba?: PravidelnaUdrzba;
   typ: TypZakazky;
   stav: StavZakazky;
   planovaneHodiny: number;
@@ -289,6 +335,13 @@ export interface ZiadostOZmenu {
 
 export interface Nastavenia {
   maxDniSpat: number;
+  /** Začiatok a koniec pracovného dňa pri rozložení plánu. */
+  denOd: string;
+  denDo: string;
+  prestavkaMin: number;
+  prestavkaOd: string;
+  /** Presun medzi lokalitami, v minútach. */
+  presunMin: number;
 }
 
 export interface TerenZaznam {

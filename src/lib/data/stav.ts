@@ -1,12 +1,16 @@
 import { administrator } from "@/lib/auth";
 import { doplnFirmu, predvolenaFirma } from "@/config/firma";
 import { prazdneRozpracovane, type Rozpracovane } from "@/lib/rozpracovane";
+import { doplnNastavenia } from "@/lib/planovanie";
 import type {
+  CinnostDef,
+  DennyPlan,
   DennyZapis,
   Doklad,
   FirmaNastavenie,
   MaterialPolozka,
   Nastavenia,
+  Odberatel,
   OdpadSadzba,
   SpecifickaPraca,
   StrojDef,
@@ -20,16 +24,19 @@ import { dokladyPovodne, odpadPovodny, specifickePovodne } from "@/lib/data/kata
 import {
   dnesVTerene,
   material,
+  odberateliaPovodne,
+  planyPovodne,
   stroje,
   volnoPovodne,
   zakazky,
   zamestnanci,
   zapisyPovodne,
+  zapisyUdrzbyPovodne,
   ziadostiPovodne,
   posunUkazkove,
 } from "@/lib/data/ukazkove";
 
-export const ULOZISKO = "dennik-prac-stav-v4";
+export const ULOZISKO = "dennik-prac-stav-v5";
 
 export interface AppStav {
   zapisy: DennyZapis[];
@@ -50,9 +57,12 @@ export interface AppStav {
   vyplatyStav: Record<string, "caka" | "skontrolovane" | "vyplatene">;
   nastavenia: Nastavenia;
   firma: FirmaNastavenie;
+  plany: DennyPlan[];
+  odberatelia: Odberatel[];
+  cinnostiVlastne: CinnostDef[];
 }
 
-export function cistyStav(firma: FirmaNastavenie = predvolenaFirma, nastavenia: Nastavenia = { maxDniSpat: 14 }): AppStav {
+export function cistyStav(firma: FirmaNastavenie = predvolenaFirma, nastavenia: Nastavenia = doplnNastavenia()): AppStav {
   return {
     zapisy: [],
     volno: [],
@@ -70,20 +80,25 @@ export function cistyStav(firma: FirmaNastavenie = predvolenaFirma, nastavenia: 
     specificke: structuredClone(specifickePovodne),
     ziadosti: [],
     vyplatyStav: {},
-    nastavenia,
+    nastavenia: doplnNastavenia(nastavenia),
     firma: doplnFirmu(firma),
+    plany: [],
+    odberatelia: [],
+    cinnostiVlastne: [],
   };
 }
 
 export function vytvorUkazkovyStav(firma?: FirmaNastavenie, nastavenia?: Nastavenia): AppStav {
   const posunute = posunUkazkove({
-    zapisy: zapisyPovodne,
+    zapisy: [...zapisyPovodne, ...zapisyUdrzbyPovodne],
     volno: volnoPovodne,
     teren: dnesVTerene,
     doklady: dokladyPovodne,
     zamestnanci,
     zakazky,
     ziadosti: ziadostiPovodne,
+    plany: planyPovodne,
+    odberatelia: odberateliaPovodne,
   });
   return {
     ...cistyStav(firma, nastavenia),
@@ -94,6 +109,8 @@ export function vytvorUkazkovyStav(firma?: FirmaNastavenie, nastavenia?: Nastave
     zamestnanci: posunute.zamestnanci,
     zakazky: posunute.zakazky,
     ziadosti: posunute.ziadosti,
+    plany: posunute.plany,
+    odberatelia: posunute.odberatelia,
   };
 }
 
@@ -291,6 +308,9 @@ export function serializuj(aktualny: AppStav) {
     vyplatyStav: aktualny.vyplatyStav,
     nastavenia: aktualny.nastavenia,
     firma: aktualny.firma,
+    plany: aktualny.plany,
+    odberatelia: aktualny.odberatelia,
+    cinnostiVlastne: aktualny.cinnostiVlastne,
   };
 }
 
@@ -303,7 +323,10 @@ export function zlucUlozene(raw: string): AppStav {
       ...data,
       firma: doplnFirmu(data.firma),
       rozpracovane: { ...prazdneRozpracovane(), ...(data.rozpracovane ?? {}) },
-      nastavenia: { ...zaklad.nastavenia, ...(data.nastavenia ?? {}) },
+      nastavenia: doplnNastavenia(data.nastavenia),
+      plany: data.plany ?? zaklad.plany,
+      odberatelia: data.odberatelia ?? zaklad.odberatelia,
+      cinnostiVlastne: data.cinnostiVlastne ?? zaklad.cinnostiVlastne,
       zamestnanci: data.zamestnanci ?? zaklad.zamestnanci,
       zakazky: data.zakazky ?? zaklad.zakazky,
       material: data.material ?? zaklad.material,

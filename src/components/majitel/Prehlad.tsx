@@ -4,14 +4,15 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { klucObdobia, nazovMesiaca, obdobiaZakazky, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
+import { klucObdobia, nazovMesiaca, obdobiaZakazky, posunDen, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
 import { zostavFakturu } from "@/lib/faktura";
 import { cas, cislo, datumKratky, eur, hodinyTabulka, textCakajucichDni } from "@/lib/format";
 import type { Volno } from "@/lib/types";
+import { nezapisaneUlohy } from "@/lib/planovanie";
 import { aktualnyMesiac, cerpaneDni, dnes, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
 
 export function Prehlad() {
-  const { firma, zapisy, teren, volno, vyuctovane, vyuctovaneObdobia, zakazky, zamestnanci, doklady, material, odpad, stroje, specificke } = useDemo();
+  const { firma, zapisy, teren, volno, vyuctovane, vyuctovaneObdobia, zakazky, zamestnanci, doklady, material, odpad, stroje, specificke, plany } = useDemo();
   const { vysledky, vyplaty, julovyZisk } = useVypocty();
   const schvaleneHodiny = juloveHodiny(zapisy, true);
   const vsetkyHodiny = juloveHodiny(zapisy, false);
@@ -62,6 +63,11 @@ export function Prehlad() {
       meno: zamestnanec(vyplata.zamestnanecId)?.meno ?? vyplata.zamestnanecId,
     }));
 
+  const vcera = posunDen(dnes(), -1);
+  const nezapisane = nezapisaneUlohy(plany, zapisy, vcera).map((uloha) => {
+    const nazov = zakazka(uloha.zakazkaId)?.nazovKratky ?? uloha.zakazkaId;
+    return `${nazov} – ${datumKratky(uloha.datum)} naplánované, nezapísané`;
+  });
   const upozornenia = [
     horvath && horvath.percentoPlanu > 1
       ? `Realizácia Horváthovci – ${Math.round(horvath.percentoPlanu * 100)} % plánovaných hodín`
@@ -70,6 +76,7 @@ export function Prehlad() {
       ? `Terénne úpravy Kováčovci: ${kovac.planovaneDni} dni naplánované, ${cislo(cerpaneDni("kovac", zapisy), 1).replace(",0", "")} vyčerpané`
       : null,
     !tomasPiatok ? "Tomáš nezapísal piatok" : null,
+    ...nezapisane,
     ...volno.map((zaznam) => textVolna(zaznam, zamestnanec(zaznam.zamestnanecId)?.meno ?? "Niekto")),
     textNepriradenych(doklady.filter((doklad) => doklad.stav === "nepriradeny" || doklad.rozdelenie.length === 0).length),
   ].filter(Boolean) as string[];
