@@ -4,12 +4,22 @@ import { AlertTriangle, MapPin } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CisloKarta } from "@/components/majitel/casti";
 import { useDemo, useVypocty } from "@/context/DemoProvider";
-import { klucObdobia, menoLudi, nazovMesiaca, obdobiaZakazky, posunDen, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
+import { klucObdobia, menoLudi, mesiacNominativ, nazovMesiacaV, obdobiaZakazky, posunDen, posunUkazkovyDatum, zakazka, zamestnanec } from "@/lib/data";
 import { zostavFakturu } from "@/lib/faktura";
 import { cas, cislo, datumKratky, eur, hodinyTabulka, sklonuj, textCakajucichDni } from "@/lib/format";
-import type { Volno } from "@/lib/types";
+import type { Volno, Zakazka } from "@/lib/types";
 import { aktualnaUlohaPartie, nezapisaneUlohy, planNaDen } from "@/lib/planovanie";
 import { aktualnyMesiac, cerpaneDni, dnes, hodinyPoTyzdnoch, jeVJuli, juloveHodiny } from "@/lib/vypocty";
+
+function jePevnaRealizacia(zakazkaPolozka: Zakazka) {
+  return zakazkaPolozka.typ === "realizacia" && zakazkaPolozka.zmluvnaCena != null;
+}
+
+function jePracovnyDen(iso: string) {
+  const [rok, mesiac, den] = iso.split("-").map(Number);
+  const denTyzdna = new Date(Date.UTC(rok, mesiac - 1, den)).getUTCDay();
+  return denTyzdna >= 1 && denTyzdna <= 5;
+}
 
 export function Prehlad() {
   const { firma, zapisy, teren, volno, vyuctovane, vyuctovaneObdobia, zakazky, zamestnanci, doklady, material, odpad, stroje, specificke, plany } = useDemo();
@@ -20,6 +30,7 @@ export function Prehlad() {
   const naKontrolu = zapisy.filter((zapis) => zapis.stav === "na_kontrolu").length;
   const nevyuctovane = zakazky
     .filter((polozka) => !vyuctovane.includes(polozka.id))
+    .filter((polozka) => !jePevnaRealizacia(polozka) || polozka.stav === "hotovo")
     .map((polozka) => {
       const datumy = zapisy.filter((zapis) => zapis.bloky.some((blok) => blok.zakazkaId === polozka.id)).map((zapis) => zapis.datum);
       const obdobia = obdobiaZakazky(polozka, datumy)
@@ -43,14 +54,26 @@ export function Prehlad() {
     .filter((polozka) => polozka.suma > 0)
     .sort((a, b) => b.suma - a.suma);
   const sumaNevyuctovane = nevyuctovane.reduce((suma, polozka) => suma + polozka.suma, 0);
+  const sumaRozpracovaneRealizacie = zakazky
+    .filter((polozka) => jePevnaRealizacia(polozka) && polozka.stav !== "hotovo" && !vyuctovane.includes(polozka.id))
+    .reduce((suma, polozka) => suma + (polozka.zmluvnaCena ?? 0), 0);
   const mzdy = vyplaty.reduce((suma, vyplata) => suma + vyplata.hrubaMzda, 0);
   const horvath = vysledky.find((vysledok) => vysledok.zakazkaId === "horvath");
   const kovac = zakazky.find((polozka) => polozka.id === "kovac");
   const mesiac = aktualnyMesiac();
-  const nazovMesiacaTeraz = nazovMesiaca(mesiac.rok, mesiac.mesiac).toLowerCase();
+  const mesiacV = nazovMesiacaV(mesiac.rok, mesiac.mesiac);
+  const mesiacZa = mesiacNominativ(mesiac.mesiac);
+  const krstneMeno = firma.majitel.trim().split(/\s+/)[0] || firma.majitel;
   const piatokUkazky = posunUkazkovyDatum("2026-07-10");
   const tomasJe = zamestnanci.some((osoba) => osoba.id === "tomas");
-  const tomasPiatok = !tomasJe || zapisy.some((zapis) => zapis.datum === piatokUkazky && zapis.ludia.includes("tomas"));
+  const tomasZapisal = zapisy.some((zapis) => zapis.datum === piatokUkazky && zapis.ludia.includes("tomas"));
+  const tomasMalPlan = plany.some((plan) => plan.datum === piatokUkazky && plan.partie.some((partia) => partia.ludia.includes("tomas")))
+    || teren.some((zaznam) => zaznam.datum === piatokUkazky && zaznam.ludia.includes("tomas"));
+  const tomasNezapisalPiatok = tomasJe
+    && !tomasZapisal
+    && piatokUkazky < dnes()
+    && jePracovnyDen(piatokUkazky)
+    && tomasMalPlan;
   const graf = hodinyPoTyzdnoch(zapisy.filter((zapis) => jeVJuli(zapis.datum)));
   const grafMaData = graf.some((tyzden) => tyzden.hodiny > 0);
   const planDnes = planNaDen(plany, dnes());
@@ -64,14 +87,15 @@ export function Prehlad() {
     };
   }).filter(Boolean) as { id: string; text: string }[];
   const terenDnes = teren.filter((zaznam) => !zaznam.datum || zaznam.datum === dnes());
-  const maxHodiny = Math.max(1, ...vyplaty.map((vyplata) => vyplata.hodiny));
   const zoradeni = vyplaty
+    .filter((vyplata) => vyplata.hodiny > 0)
     .slice()
     .sort((a, b) => b.hodiny - a.hodiny)
     .map((vyplata) => ({
       ...vyplata,
       meno: zamestnanec(vyplata.zamestnanecId)?.meno ?? vyplata.zamestnanecId,
     }));
+  const maxHodiny = Math.max(1, ...zoradeni.map((vyplata) => vyplata.hodiny));
 
   const vcera = posunDen(dnes(), -1);
   const nezapisane = nezapisaneUlohy(plany, zapisy, vcera).map((uloha) => {
@@ -85,7 +109,7 @@ export function Prehlad() {
     kovac?.planovaneDni
       ? `Terénne úpravy Kováčovci: ${kovac.planovaneDni} dni naplánované, ${cislo(cerpaneDni("kovac", zapisy), 1).replace(",0", "")} vyčerpané`
       : null,
-    !tomasPiatok ? "Tomáš nezapísal piatok" : null,
+    tomasNezapisalPiatok ? "Tomáš nezapísal piatok" : null,
     ...nezapisane,
     ...volno.map((zaznam) => textVolna(zaznam, zamestnanec(zaznam.zamestnanecId)?.meno ?? "Niekto")),
     textNepriradenych(doklady.filter((doklad) => doklad.stav === "nepriradeny" || doklad.rozdelenie.length === 0).length),
@@ -94,12 +118,12 @@ export function Prehlad() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-emerald-950">Dobrý deň, {firma.majitel}.</h1>
-        <p className="mt-1 text-lg text-stone-600">Takto vyzerá {firma.nazov} v {nazovMesiacaTeraz}.</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-emerald-950">Dobrý deň, {krstneMeno}.</h1>
+        <p className="mt-1 text-lg text-stone-600">Takto vyzerá {firma.nazov} {mesiacV}.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <CisloKarta
-          nazov={`Odpracované hodiny v ${nazovMesiacaTeraz}`}
+          nazov={`Odpracované hodiny ${mesiacV}`}
           hodnota={hodinyTabulka(schvaleneHodiny)}
           popis={cakaHodiny > 0 ? `${hodinyTabulka(cakaHodiny)} ešte čaká na schválenie` : "Všetko schválené"}
           info="Súčet schválených hodín v tomto mesiaci. Čas sa počíta ako koniec − začiatok − prestávky."
@@ -112,7 +136,7 @@ export function Prehlad() {
           href="/majitel/kontrola"
         />
         <CisloKarta
-          nazov={`Zisk za ${nazovMesiacaTeraz}`}
+          nazov={`Zisk za ${mesiacZa}`}
           hodnota={eur(julovyZisk.zisk)}
           popis={`tržby ${eur(julovyZisk.trzba)} − náklady ${eur(julovyZisk.naklad)}`}
           ton={julovyZisk.zisk >= 0 ? "ok" : "bad"}
@@ -125,12 +149,13 @@ export function Prehlad() {
           ton="ok"
           href="/majitel/vyuctovanie"
           riadky={nevyuctovane.slice(0, 3).map((polozka) => `${polozka.polozka.nazovKratky} ${eur(polozka.suma)}`)}
+          doplnok={sumaRozpracovaneRealizacie > 0 ? `+ rozpracované realizácie: ${eur(sumaRozpracovaneRealizacie)}` : undefined}
         />
-        <CisloKarta nazov={`Mzdy za ${nazovMesiacaTeraz}`} hodnota={eur(mzdy)} popis="sumy na výplatu za tento mesiac" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov do dneška." />
+        <CisloKarta nazov={`Mzdy za ${mesiacZa}`} hodnota={eur(mzdy)} popis="sumy na výplatu za tento mesiac" info="Suma podľa spôsobu odmeny: hodiny × sadzba, fix za obdobie, alebo fix plus hodiny nad rozsah. Týždenné výplaty sú súčet týždňov do dneška." />
       </div>
 
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-emerald-950/5">
-        <h2 className="text-lg font-semibold">Kto koľko pracoval v {nazovMesiacaTeraz}</h2>
+        <h2 className="text-lg font-semibold">Kto koľko pracoval {mesiacV}</h2>
         <ul className="mt-4 space-y-3">
           {zoradeni.map((riadok) => (
             <li key={riadok.zamestnanecId}>
@@ -148,6 +173,7 @@ export function Prehlad() {
               </div>
             </li>
           ))}
+          {!zoradeni.length ? <li className="text-sm text-stone-500">Zatiaľ nikto nemá schválené hodiny.</li> : null}
         </ul>
         <p className="mt-3 text-xs text-stone-500">
           Čísla sú zo schválených hodín, rovnako ako vo Výplatách. V tíme je {zamestnanci.length} ľudí.

@@ -24,6 +24,7 @@ import {
   serializuj,
   subscribe,
   ULOZISKO,
+  vymazStareUloziska,
   vytvorUkazkovyStav,
   zlucUlozene,
   zmazVsetkyFotky,
@@ -168,6 +169,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      vymazStareUloziska(ULOZISKO);
       const raw = window.localStorage.getItem(ULOZISKO);
       nahradStav(raw ? zlucUlozene(raw) : vytvorUkazkovyStav(), true);
     } catch {

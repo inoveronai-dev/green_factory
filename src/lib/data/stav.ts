@@ -36,7 +36,20 @@ import {
   posunUkazkove,
 } from "@/lib/data/ukazkove";
 
-export const ULOZISKO = "dennik-prac-stav-v6";
+export const ULOZISKO = "dennik-prac-stav-v7";
+
+/** Predchádzajúce verzie úložiska – pri štarte sa zmažú. */
+export function vymazStareUloziska(ulozisko = ULOZISKO) {
+  if (typeof window === "undefined") return;
+  const naZmazanie: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index++) {
+    const kluc = window.localStorage.key(index);
+    if (kluc && kluc.startsWith("dennik-prac-stav-v") && kluc !== ulozisko) {
+      naZmazanie.push(kluc);
+    }
+  }
+  for (const kluc of naZmazanie) window.localStorage.removeItem(kluc);
+}
 
 export interface AppStav {
   zapisy: DennyZapis[];

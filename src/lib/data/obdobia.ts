@@ -16,9 +16,37 @@ const MESIACE = [
   "december",
 ];
 
+/** 6. pád: v januári / vo februári / … */
+const MESIACE_V = [
+  "januári",
+  "februári",
+  "marci",
+  "apríli",
+  "máji",
+  "júni",
+  "júli",
+  "auguste",
+  "septembri",
+  "októbri",
+  "novembri",
+  "decembri",
+];
+
 export function nazovMesiaca(rok: number, mesiac: number): string {
   const nazov = MESIACE[mesiac - 1] ?? "";
   return `${nazov.charAt(0).toUpperCase()}${nazov.slice(1)} ${rok}`;
+}
+
+/** „v decembri 2026“ / „vo februári 2026“ (6. pád). */
+export function nazovMesiacaV(rok: number, mesiac: number): string {
+  const tvar = MESIACE_V[mesiac - 1] ?? "";
+  const predlozka = mesiac === 2 ? "vo" : "v";
+  return `${predlozka} ${tvar} ${rok}`;
+}
+
+/** Len názov mesiaca v 1. páde, malými: „december“. */
+export function mesiacNominativ(mesiac: number): string {
+  return MESIACE[mesiac - 1] ?? "";
 }
 
 export function koniecMesiaca(rokMesiac: string): string {

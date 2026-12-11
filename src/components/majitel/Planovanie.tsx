@@ -33,6 +33,12 @@ function stavTrieda(stav: StavPlanUlohy) {
   return "bg-stone-100 text-stone-600";
 }
 
+function stavBodka(stav: StavPlanUlohy) {
+  if (stav === "hotovo") return "bg-emerald-500";
+  if (stav === "prebieha") return "bg-orange-500";
+  return "bg-stone-400";
+}
+
 export function Planovanie() {
   const demo = useDemo();
   const [kurz, setKurz] = useState(() => dnes());
@@ -97,10 +103,9 @@ export function Planovanie() {
                   <div key={partia.id} className="rounded-xl bg-emerald-50 px-2 py-1.5">
                     <p className="text-xs font-semibold text-emerald-900">{partia.ludia.map((id) => demo.zamestnanci.find((osoba) => osoba.id === id)?.meno).filter(Boolean).join(", ") || "Partia"}</p>
                     {partia.ulohy.map((uloha) => (
-                      <p key={uloha.id} className="truncate text-xs text-stone-700">
-                        {zakazka(uloha.zakazkaId)?.nazovKratky}
-                        {" · "}
-                        <span className={cn("rounded px-1 text-[10px] font-semibold", stavTrieda(uloha.stav))}>{stavText(uloha.stav)}</span>
+                      <p key={uloha.id} className="mt-0.5 flex items-start gap-1.5 text-xs text-stone-700">
+                        <span className={cn("mt-1 h-1.5 w-1.5 shrink-0 rounded-full", stavBodka(uloha.stav))} aria-label={stavText(uloha.stav)} />
+                        <span className="leading-snug break-words">{zakazka(uloha.zakazkaId)?.nazovKratky}</span>
                       </p>
                     ))}
                   </div>

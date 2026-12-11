@@ -82,6 +82,7 @@ export function CisloKarta({
   info,
   href,
   riadky,
+  doplnok,
 }: {
   nazov: string;
   hodnota: string;
@@ -90,6 +91,7 @@ export function CisloKarta({
   info?: string;
   href?: string;
   riadky?: string[];
+  doplnok?: string;
 }) {
   const obsah = (
     <div
@@ -120,6 +122,7 @@ export function CisloKarta({
           {riadky.map((riadok) => <li key={riadok}>{riadok}</li>)}
         </ul>
       ) : null}
+      {doplnok ? <p className="mt-2 text-xs text-stone-500">{doplnok}</p> : null}
     </div>
   );
   if (!href) return obsah;
